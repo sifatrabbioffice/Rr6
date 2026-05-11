@@ -1,4 +1,4 @@
-name: 🎮 Build Shadow Village 3D – Third Person IPA
+name: 🎮 Build Shadow Village – RE4 Horror Game IPA
 
 on:
   push:
@@ -6,8 +6,8 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-3d-game:
-    name: 🏗 Build iOS 3D Game
+  build-game:
+    name: 🏗 Build iOS Game
     runs-on: macos-14
 
     steps:
@@ -26,28 +26,148 @@ jobs:
 
       - name: 📁 Create Directories
         run: |
-          mkdir -p ShadowVillage3D/Sources/Scenes
-          mkdir -p ShadowVillage3D/Sources/Nodes
-          mkdir -p ShadowVillage3D/Resources
+          mkdir -p ShadowVillage/Sources/Scenes
+          mkdir -p ShadowVillage/Sources/Nodes
+          mkdir -p ShadowVillage/Resources
 
       # ── PhysicsCategory ────────────────────────────────────────────────────
       - name: 📄 PhysicsCategory.swift
         run: |
-          cat > ShadowVillage3D/Sources/PhysicsCategory.swift << 'SWIFT_EOF'
+          cat > ShadowVillage/Sources/PhysicsCategory.swift << 'SWIFT_EOF'
           struct PhysicsCategory {
-              static let none:   Int = 0
-              static let player: Int = 1 << 0
-              static let enemy:  Int = 1 << 1
-              static let bullet: Int = 1 << 2
-              static let wall:   Int = 1 << 3
-              static let floor:  Int = 1 << 4
+              static let none:   UInt32 = 0
+              static let player: UInt32 = 0x1 << 0
+              static let enemy:  UInt32 = 0x1 << 1
+              static let bullet: UInt32 = 0x1 << 2
+              static let wall:   UInt32 = 0x1 << 3
+              static let item:   UInt32 = 0x1 << 4
+              static let boss:   UInt32 = 0x1 << 5
+          }
+          SWIFT_EOF
+
+      # ── WeaponType ─────────────────────────────────────────────────────────
+      - name: 📄 WeaponType.swift
+        run: |
+          cat > ShadowVillage/Sources/WeaponType.swift << 'SWIFT_EOF'
+          import UIKit
+
+          enum WeaponType: String {
+              case pistol  = "Handgun"
+              case shotgun = "Shotgun"
+              case rifle   = "Rifle"
+
+              var damage: CGFloat {
+                  switch self {
+                  case .pistol:  return 25
+                  case .shotgun: return 18
+                  case .rifle:   return 80
+                  }
+              }
+              var fireRate: TimeInterval {
+                  switch self {
+                  case .pistol:  return 0.25
+                  case .shotgun: return 0.80
+                  case .rifle:   return 0.45
+                  }
+              }
+              var ammoCapacity: Int {
+                  switch self {
+                  case .pistol:  return 15
+                  case .shotgun: return 8
+                  case .rifle:   return 10
+                  }
+              }
+              var bulletSpeed: CGFloat {
+                  switch self {
+                  case .pistol:  return 620
+                  case .shotgun: return 480
+                  case .rifle:   return 950
+                  }
+              }
+              var spreadCount: Int  { return self == .shotgun ? 5 : 1 }
+              var spread:      CGFloat { return self == .shotgun ? 0.14 : 0 }
+              var color: UIColor {
+                  switch self {
+                  case .pistol:  return UIColor(red: 1.0, green: 0.9, blue: 0.2, alpha: 1)
+                  case .shotgun: return UIColor(red: 1.0, green: 0.5, blue: 0.1, alpha: 1)
+                  case .rifle:   return UIColor(red: 0.2, green: 0.9, blue: 1.0, alpha: 1)
+                  }
+              }
+          }
+          SWIFT_EOF
+
+      # ── EnemyType ──────────────────────────────────────────────────────────
+      - name: 📄 EnemyType.swift
+        run: |
+          cat > ShadowVillage/Sources/EnemyType.swift << 'SWIFT_EOF'
+          import UIKit
+
+          enum EnemyType {
+              case villager, brute, fast, cultist, boss
+
+              var maxHealth: CGFloat {
+                  switch self {
+                  case .villager: return 100
+                  case .brute:    return 320
+                  case .fast:     return 55
+                  case .cultist:  return 90
+                  case .boss:     return 1200
+                  }
+              }
+              var speed: CGFloat {
+                  switch self {
+                  case .villager: return 85
+                  case .brute:    return 42
+                  case .fast:     return 170
+                  case .cultist:  return 65
+                  case .boss:     return 58
+                  }
+              }
+              var damage: CGFloat {
+                  switch self {
+                  case .villager: return 15
+                  case .brute:    return 38
+                  case .fast:     return 10
+                  case .cultist:  return 22
+                  case .boss:     return 45
+                  }
+              }
+              var radius: CGFloat {
+                  switch self {
+                  case .villager: return 16
+                  case .brute:    return 26
+                  case .fast:     return 12
+                  case .cultist:  return 15
+                  case .boss:     return 42
+                  }
+              }
+              var scoreValue: Int {
+                  switch self {
+                  case .villager: return 100
+                  case .brute:    return 300
+                  case .fast:     return 150
+                  case .cultist:  return 200
+                  case .boss:     return 2500
+                  }
+              }
+              var attackInterval: TimeInterval { return self == .boss ? 0.9 : 1.5 }
+              var physicsCategory: UInt32 { return self == .boss ? PhysicsCategory.boss : PhysicsCategory.enemy }
+              var bodyColor: UIColor {
+                  switch self {
+                  case .villager: return UIColor(red: 0.50, green: 0.30, blue: 0.20, alpha: 1)
+                  case .brute:    return UIColor(red: 0.42, green: 0.14, blue: 0.10, alpha: 1)
+                  case .fast:     return UIColor(red: 0.60, green: 0.18, blue: 0.52, alpha: 1)
+                  case .cultist:  return UIColor(red: 0.28, green: 0.00, blue: 0.32, alpha: 1)
+                  case .boss:     return UIColor(red: 0.65, green: 0.00, blue: 0.00, alpha: 1)
+                  }
+              }
           }
           SWIFT_EOF
 
       # ── AppDelegate ────────────────────────────────────────────────────────
       - name: 📄 AppDelegate.swift
         run: |
-          cat > ShadowVillage3D/Sources/AppDelegate.swift << 'SWIFT_EOF'
+          cat > ShadowVillage/Sources/AppDelegate.swift << 'SWIFT_EOF'
           import UIKit
 
           @main
@@ -68,383 +188,1300 @@ jobs:
       # ── GameViewController ─────────────────────────────────────────────────
       - name: 📄 GameViewController.swift
         run: |
-          cat > ShadowVillage3D/Sources/GameViewController.swift << 'SWIFT_EOF'
+          cat > ShadowVillage/Sources/GameViewController.swift << 'SWIFT_EOF'
           import UIKit
-          import SceneKit
           import SpriteKit
 
           class GameViewController: UIViewController {
-              var scnView: SCNView!
-              var gameScene: GameScene!
-              var hudOverlay: HUDOverlayScene!
+
+              override func loadView() {
+                  self.view = SKView(frame: UIScreen.main.bounds)
+              }
 
               override func viewDidLoad() {
                   super.viewDidLoad()
-                  
-                  // Setup 3D View
-                  scnView = SCNView(frame: view.bounds)
-                  scnView.backgroundColor = UIColor(red: 0.05, green: 0.05, blue: 0.08, alpha: 1.0)
-                  scnView.antialiasingMode = .multisampling4X
-                  view.addSubview(scnView)
-
-                  // Initialize 3D Scene
-                  gameScene = GameScene()
-                  scnView.scene = gameScene
-                  scnView.delegate = gameScene
-                  scnView.isPlaying = true
-
-                  // Setup 2D HUD Overlay
-                  hudOverlay = HUDOverlayScene(size: view.bounds.size, gameScene: gameScene)
-                  scnView.overlaySKScene = hudOverlay
-                  scnView.isUserInteractionEnabled = true
+                  guard let sv = view as? SKView else { return }
+                  sv.ignoresSiblingOrder = true
+                  sv.preferredFramesPerSecond = 60
+                  sv.showsFPS = false
+                  sv.showsNodeCount = false
+                  let b  = UIScreen.main.bounds
+                  let sc = MainMenuScene(size: CGSize(
+                      width:  max(b.width, b.height),
+                      height: min(b.width, b.height)
+                  ))
+                  sc.scaleMode = .aspectFill
+                  sv.presentScene(sc)
               }
 
               override var prefersStatusBarHidden: Bool { return true }
+              override var shouldAutorotate: Bool { return true }
               override var supportedInterfaceOrientations: UIInterfaceOrientationMask { return .landscape }
+              override var prefersHomeIndicatorAutoHidden: Bool { return true }
           }
           SWIFT_EOF
 
-      # ── GameScene (SceneKit) ───────────────────────────────────────────────
-      - name: 📄 Scenes/GameScene.swift
+      # ── BulletNode ─────────────────────────────────────────────────────────
+      - name: 📄 Nodes/BulletNode.swift
         run: |
-          cat > ShadowVillage3D/Sources/Scenes/GameScene.swift << 'SWIFT_EOF'
-          import SceneKit
+          cat > ShadowVillage/Sources/Nodes/BulletNode.swift << 'SWIFT_EOF'
+          import SpriteKit
 
-          class GameScene: SCNScene, SCNSceneRendererDelegate, SCNPhysicsContactDelegate {
-              var playerNode: SCNNode!
-              var cameraBoom: SCNNode!
-              var cameraNode: SCNNode!
-              
-              var moveVector: CGVector = .zero
-              var lookVector: CGVector = .zero
-              
-              var enemies: [SCNNode] = []
-              var lastShootTime: TimeInterval = 0
+          class BulletNode: SKNode {
+              let damage: CGFloat
+              let weapon: WeaponType
 
-              override init() {
+              init(angle: CGFloat, speed: CGFloat, damage: CGFloat, weapon: WeaponType) {
+                  self.damage = damage
+                  self.weapon = weapon
                   super.init()
-                  setupEnvironment()
-                  setupPlayer()
-                  setupEnemies()
-                  physicsWorld.contactDelegate = self
-                  physicsWorld.gravity = SCNVector3(0, -9.8, 0)
+
+                  let len: CGFloat = weapon == .rifle ? 14 : 7
+                  let wid: CGFloat = weapon == .rifle ? 3  : 4
+                  let sh = SKShapeNode(rectOf: CGSize(width: len, height: wid), cornerRadius: wid / 2)
+                  sh.fillColor   = weapon.color
+                  sh.strokeColor = .clear
+                  sh.zRotation   = angle
+                  addChild(sh)
+
+                  physicsBody = SKPhysicsBody(rectangleOf: CGSize(width: len, height: wid))
+                  physicsBody?.categoryBitMask    = PhysicsCategory.bullet
+                  physicsBody?.contactTestBitMask = PhysicsCategory.enemy | PhysicsCategory.wall | PhysicsCategory.boss
+                  physicsBody?.collisionBitMask   = PhysicsCategory.none
+                  physicsBody?.affectedByGravity  = false
+                  physicsBody?.linearDamping      = 0
+                  physicsBody?.velocity = CGVector(dx: cos(angle) * speed, dy: sin(angle) * speed)
+                  zPosition = 8
+
+                  run(SKAction.sequence([
+                      SKAction.wait(forDuration: 2.2),
+                      SKAction.removeFromParent()
+                  ]))
+              }
+              required init?(coder: NSCoder) { fatalError() }
+          }
+          SWIFT_EOF
+
+      # ── JoystickNode ───────────────────────────────────────────────────────
+      - name: 📄 Nodes/JoystickNode.swift
+        run: |
+          cat > ShadowVillage/Sources/Nodes/JoystickNode.swift << 'SWIFT_EOF'
+          import SpriteKit
+
+          class JoystickNode: SKNode {
+              private var ring: SKShapeNode!
+              private var knob: SKShapeNode!
+              let radius: CGFloat
+              var velocity: CGVector = .zero
+              var angle:    CGFloat  = 0
+              var isActive: Bool     = false
+              weak var trackingTouch: UITouch?
+
+              init(radius: CGFloat) {
+                  self.radius = radius
+                  super.init()
+                  ring = SKShapeNode(circleOfRadius: radius)
+                  ring.fillColor   = UIColor(white: 1, alpha: 0.08)
+                  ring.strokeColor = UIColor(white: 1, alpha: 0.28)
+                  ring.lineWidth   = 2
+                  addChild(ring)
+
+                  knob = SKShapeNode(circleOfRadius: radius * 0.38)
+                  knob.fillColor   = UIColor(white: 1, alpha: 0.32)
+                  knob.strokeColor = UIColor(white: 1, alpha: 0.5)
+                  knob.lineWidth   = 1.5
+                  addChild(knob)
+
+                  alpha     = 0.75
+                  zPosition = 100
               }
               required init?(coder: NSCoder) { fatalError() }
 
-              private func setupEnvironment() {
-                  // Floor
-                  let floorGeometry = SCNFloor()
-                  floorGeometry.firstMaterial?.diffuse.contents = UIColor(red: 0.15, green: 0.15, blue: 0.15, alpha: 1.0)
-                  let floorNode = SCNNode(geometry: floorGeometry)
-                  floorNode.physicsBody = SCNPhysicsBody(type: .static, shape: nil)
-                  floorNode.physicsBody?.categoryBitMask = PhysicsCategory.floor
-                  floorNode.physicsBody?.collisionBitMask = PhysicsCategory.player | PhysicsCategory.enemy | PhysicsCategory.bullet
-                  addChildNode(floorNode)
-
-                  // Lighting
-                  let ambientLight = SCNLight()
-                  ambientLight.type = .ambient
-                  ambientLight.intensity = 400
-                  let ambientNode = SCNNode()
-                  ambientNode.light = ambientLight
-                  addChildNode(ambientNode)
-
-                  let dirLight = SCNLight()
-                  dirLight.type = .directional
-                  dirLight.castsShadow = true
-                  dirLight.intensity = 800
-                  let dirNode = SCNNode()
-                  dirNode.light = dirLight
-                  dirNode.eulerAngles = SCNVector3(-Float.pi / 3, Float.pi / 4, 0)
-                  addChildNode(dirNode)
+              func move(to pt: CGPoint) {
+                  let dx = pt.x - position.x
+                  let dy = pt.y - position.y
+                  let dist = sqrt(dx * dx + dy * dy)
+                  let f = dist <= radius ? 1.0 : radius / dist
+                  knob.position = CGPoint(x: dx * f, y: dy * f)
+                  velocity  = CGVector(dx: knob.position.x / radius, dy: knob.position.y / radius)
+                  angle     = atan2(knob.position.y, knob.position.x)
+                  isActive  = dist > radius * 0.12
               }
 
-              private func setupPlayer() {
-                  // Player Body (Capsule)
-                  let capsule = SCNCapsule(capRadius: 0.5, height: 2.0)
-                  capsule.firstMaterial?.diffuse.contents = UIColor(red: 0.2, green: 0.6, blue: 0.2, alpha: 1.0)
-                  playerNode = SCNNode(geometry: capsule)
-                  playerNode.position = SCNVector3(0, 1.0, 0)
-                  
-                  // Physics
-                  let shape = SCNPhysicsShape(geometry: capsule, options: nil)
-                  playerNode.physicsBody = SCNPhysicsBody(type: .dynamic, shape: shape)
-                  playerNode.physicsBody?.isAffectedByGravity = true
-                  playerNode.physicsBody?.allowsResting = false
-                  playerNode.physicsBody?.angularVelocityFactor = SCNVector3(0,0,0) // Keep upright
-                  playerNode.physicsBody?.categoryBitMask = PhysicsCategory.player
-                  playerNode.physicsBody?.collisionBitMask = PhysicsCategory.floor | PhysicsCategory.wall | PhysicsCategory.enemy
-                  addChildNode(playerNode)
+              func reset() {
+                  knob.position = .zero
+                  velocity      = .zero
+                  isActive      = false
+                  trackingTouch = nil
+              }
+          }
+          SWIFT_EOF
 
-                  // Camera Boom (Third Person Setup)
-                  cameraBoom = SCNNode()
-                  playerNode.addChildNode(cameraBoom)
+      # ── PlayerNode ─────────────────────────────────────────────────────────
+      - name: 📄 Nodes/PlayerNode.swift
+        run: |
+          cat > ShadowVillage/Sources/Nodes/PlayerNode.swift << 'SWIFT_EOF'
+          import SpriteKit
 
-                  cameraNode = SCNNode()
-                  cameraNode.camera = SCNCamera()
-                  // Position camera behind and slightly above the player
-                  cameraNode.position = SCNVector3(1.0, 1.5, 4.5)
-                  
-                  // Point camera slightly downwards to look at the player's back
-                  cameraNode.eulerAngles = SCNVector3(-Float.pi / 16, 0, 0)
-                  cameraBoom.addChildNode(cameraNode)
+          class PlayerNode: SKNode {
+              var health:    CGFloat = 100
+              var maxHealth: CGFloat = 100
+              var isAlive:   Bool    = true
+              var isReloading: Bool  = false
+              var canShoot:  Bool    = true
+              var score:     Int     = 0
+
+              var currentWeapon: WeaponType = .pistol
+              var ammo:      [WeaponType: Int] = [.pistol: 15, .shotgun: 0, .rifle: 0]
+              var totalAmmo: [WeaponType: Int] = [.pistol: 60, .shotgun: 24, .rifle: 30]
+              var facingAngle: CGFloat = 0
+
+              private var bodyNode: SKShapeNode!
+              private let normalColor = UIColor(red: 0.20, green: 0.48, blue: 0.20, alpha: 1)
+
+              override init() { super.init(); buildVisuals() }
+              required init?(coder: NSCoder) { fatalError() }
+
+              private func buildVisuals() {
+                  bodyNode = SKShapeNode(circleOfRadius: 18)
+                  bodyNode.fillColor   = normalColor
+                  bodyNode.strokeColor = UIColor(red: 0.10, green: 0.28, blue: 0.10, alpha: 1)
+                  bodyNode.lineWidth   = 2
+                  addChild(bodyNode)
+
+                  let head = SKShapeNode(circleOfRadius: 7)
+                  head.fillColor   = UIColor(red: 0.78, green: 0.58, blue: 0.40, alpha: 1)
+                  head.strokeColor = .clear
+                  head.position    = CGPoint(x: 0, y: 6)
+                  addChild(head)
+
+                  let bp = CGMutablePath()
+                  bp.move(to: CGPoint(x: 12, y: 0))
+                  bp.addLine(to: CGPoint(x: 30, y: 0))
+                  let barrel = SKShapeNode(path: bp)
+                  barrel.strokeColor = UIColor(white: 0.25, alpha: 1)
+                  barrel.lineWidth   = 4
+                  barrel.lineCap     = .round
+                  addChild(barrel)
+
+                  physicsBody = SKPhysicsBody(circleOfRadius: 18)
+                  physicsBody?.categoryBitMask    = PhysicsCategory.player
+                  physicsBody?.contactTestBitMask = PhysicsCategory.enemy | PhysicsCategory.item | PhysicsCategory.boss
+                  physicsBody?.collisionBitMask   = PhysicsCategory.wall
+                  physicsBody?.allowsRotation     = false
+                  physicsBody?.restitution        = 0
+                  zPosition = 10
               }
 
-              private func setupEnemies() {
-                  for i in 0..<5 {
-                      let box = SCNBox(width: 1.0, height: 2.0, length: 1.0, chamferRadius: 0)
-                      box.firstMaterial?.diffuse.contents = UIColor.red
-                      let enemy = SCNNode(geometry: box)
-                      
-                      let randomX = Float.random(in: -10...10)
-                      let randomZ = Float.random(in: -10...10)
-                      enemy.position = SCNVector3(randomX, 1.0, randomZ)
-                      
-                      enemy.physicsBody = SCNPhysicsBody(type: .dynamic, shape: SCNPhysicsShape(geometry: box, options: nil))
-                      enemy.physicsBody?.angularVelocityFactor = SCNVector3(0,0,0)
-                      enemy.physicsBody?.categoryBitMask = PhysicsCategory.enemy
-                      enemy.physicsBody?.contactTestBitMask = PhysicsCategory.bullet
-                      enemy.name = "enemy"
-                      
-                      addChildNode(enemy)
-                      enemies.append(enemy)
-                  }
+              func setFacing(angle a: CGFloat) {
+                  facingAngle = a
+                  zRotation   = a
               }
 
-              func shoot() {
-                  let currentTime = Date().timeIntervalSince1970
-                  if currentTime - lastShootTime < 0.2 { return }
-                  lastShootTime = currentTime
+              func shoot(in container: SKNode) {
+                  guard canShoot, !isReloading else { return }
+                  guard let cur = ammo[currentWeapon], cur > 0 else { reloadWeapon(); return }
+                  ammo[currentWeapon]! -= 1
+                  canShoot = false
+                  run(SKAction.sequence([
+                      SKAction.wait(forDuration: currentWeapon.fireRate),
+                      SKAction.run { [weak self] in self?.canShoot = true }
+                  ]))
 
-                  let bulletGeo = SCNSphere(radius: 0.1)
-                  bulletGeo.firstMaterial?.diffuse.contents = UIColor.yellow
-                  bulletGeo.firstMaterial?.emission.contents = UIColor.yellow
-                  let bullet = SCNNode(geometry: bulletGeo)
-
-                  // Calculate spawn point slightly in front of player
-                  let transform = playerNode.presentation.transform
-                  let forward = SCNVector3(-transform.m31, -transform.m32, -transform.m33)
-                  
-                  bullet.position = SCNVector3(
-                      playerNode.position.x + forward.x * 1.5,
-                      playerNode.position.y + 0.5,
-                      playerNode.position.z + forward.z * 1.5
+                  let fp = CGPoint(
+                      x: position.x + cos(facingAngle) * 32,
+                      y: position.y + sin(facingAngle) * 32
                   )
+                  let flash = SKShapeNode(circleOfRadius: 9)
+                  flash.fillColor   = UIColor(red: 1, green: 0.85, blue: 0.25, alpha: 1)
+                  flash.strokeColor = .clear
+                  flash.position    = fp
+                  flash.zPosition   = 15
+                  container.addChild(flash)
+                  flash.run(SKAction.sequence([
+                      SKAction.group([
+                          SKAction.scale(to: 1.6, duration: 0.04),
+                          SKAction.fadeOut(withDuration: 0.07)
+                      ]),
+                      SKAction.removeFromParent()
+                  ]))
+                  let rc: CGFloat = 3
+                  run(SKAction.sequence([
+                      SKAction.move(by: CGVector(dx: -cos(facingAngle) * rc, dy: -sin(facingAngle) * rc), duration: 0.04),
+                      SKAction.move(by: CGVector(dx:  cos(facingAngle) * rc, dy:  sin(facingAngle) * rc), duration: 0.06)
+                  ]))
+                  let n  = currentWeapon.spreadCount
+                  let sp = currentWeapon.spread
+                  let start = -sp * CGFloat(n / 2)
+                  for i in 0..<n {
+                      let b = BulletNode(
+                          angle:  facingAngle + start + sp * CGFloat(i),
+                          speed:  currentWeapon.bulletSpeed,
+                          damage: currentWeapon.damage,
+                          weapon: currentWeapon
+                      )
+                      b.position = fp
+                      container.addChild(b)
+                  }
+                  if ammo[currentWeapon]! == 0 { reloadWeapon() }
+              }
 
-                  bullet.physicsBody = SCNPhysicsBody(type: .dynamic, shape: SCNPhysicsShape(geometry: bulletGeo, options: nil))
-                  bullet.physicsBody?.isAffectedByGravity = false
-                  bullet.physicsBody?.categoryBitMask = PhysicsCategory.bullet
-                  bullet.physicsBody?.contactTestBitMask = PhysicsCategory.enemy | PhysicsCategory.wall
-                  bullet.physicsBody?.collisionBitMask = PhysicsCategory.none
-                  
-                  let speed: Float = 30.0
-                  bullet.physicsBody?.velocity = SCNVector3(forward.x * speed, forward.y * speed, forward.z * speed)
-
-                  addChildNode(bullet)
-                  
-                  bullet.runAction(SCNAction.sequence([
-                      SCNAction.wait(duration: 2.0),
-                      SCNAction.removeFromParentNode()
+              func reloadWeapon() {
+                  guard !isReloading else { return }
+                  guard let tot = totalAmmo[currentWeapon], tot > 0 else { return }
+                  guard let cur = ammo[currentWeapon], cur < currentWeapon.ammoCapacity else { return }
+                  isReloading = true
+                  canShoot    = false
+                  let t: TimeInterval = currentWeapon == .shotgun ? 1.6 : 1.1
+                  run(SKAction.sequence([
+                      SKAction.wait(forDuration: t),
+                      SKAction.run { [weak self] in
+                          guard let s = self else { return }
+                          let need = s.currentWeapon.ammoCapacity - (s.ammo[s.currentWeapon] ?? 0)
+                          let load = min(need, s.totalAmmo[s.currentWeapon] ?? 0)
+                          s.ammo[s.currentWeapon]!      += load
+                          s.totalAmmo[s.currentWeapon]! -= load
+                          s.isReloading = false
+                          s.canShoot    = true
+                      }
                   ]))
               }
 
-              // Render Loop
-              func renderer(_ renderer: SCNSceneRenderer, updateAtTime time: TimeInterval) {
-                  // Player Movement
-                  let speed: Float = 5.0
-                  if moveVector != .zero {
-                      // Apply movement relative to player's current rotation
-                      let transform = playerNode.presentation.transform
-                      let forward = SCNVector3(-transform.m31, 0, -transform.m33)
-                      let right = SCNVector3(transform.m11, 0, transform.m13)
-                      
-                      let moveX = right.x * Float(moveVector.dx) + forward.x * Float(-moveVector.dy)
-                      let moveZ = right.z * Float(moveVector.dx) + forward.z * Float(-moveVector.dy)
-                      
-                      playerNode.physicsBody?.velocity = SCNVector3(moveX * speed, playerNode.physicsBody!.velocity.y, moveZ * speed)
-                  } else {
-                      playerNode.physicsBody?.velocity = SCNVector3(0, playerNode.physicsBody!.velocity.y, 0)
+              func takeDamage(_ amount: CGFloat) {
+                  guard isAlive else { return }
+                  health = max(0, health - amount)
+                  run(SKAction.sequence([
+                      SKAction.run { [weak self] in self?.bodyNode.fillColor = .red },
+                      SKAction.wait(forDuration: 0.15),
+                      SKAction.run { [weak self] in self?.bodyNode.fillColor = self?.normalColor ?? .green }
+                  ]))
+                  if health <= 0 {
+                      isAlive     = false
+                      physicsBody = nil
+                      run(SKAction.sequence([
+                          SKAction.group([
+                              SKAction.rotate(byAngle: .pi * 2, duration: 0.45),
+                              SKAction.fadeOut(withDuration: 0.45)
+                          ]),
+                          SKAction.removeFromParent()
+                      ]))
                   }
+              }
 
-                  // Player Rotation (Yaw)
-                  if lookVector.dx != 0 {
-                      playerNode.eulerAngles.y -= Float(lookVector.dx * 0.05)
-                  }
-                  
-                  // Camera Pitch (Up/Down)
-                  if lookVector.dy != 0 {
-                      let pitch = cameraBoom.eulerAngles.x + Float(lookVector.dy * 0.05)
-                      // Clamp camera pitch
-                      cameraBoom.eulerAngles.x = max(-Float.pi/4, min(Float.pi/6, pitch))
-                  }
+              func heal(_ amount: CGFloat) {
+                  health = min(maxHealth, health + amount)
+              }
 
-                  // Simple Enemy AI (Move towards player)
-                  for enemy in enemies {
-                      let dx = playerNode.position.x - enemy.position.x
-                      let dz = playerNode.position.z - enemy.position.z
-                      let distance = sqrt(dx*dx + dz*dz)
-                      if distance > 2.0 {
-                          let ex = (dx/distance) * 2.0
-                          let ez = (dz/distance) * 2.0
-                          enemy.physicsBody?.velocity = SCNVector3(ex, enemy.physicsBody!.velocity.y, ez)
-                          enemy.eulerAngles.y = atan2(ex, ez)
-                      } else {
-                          enemy.physicsBody?.velocity = SCNVector3(0, enemy.physicsBody!.velocity.y, 0)
+              func nextWeapon() {
+                  let all: [WeaponType] = [.pistol, .shotgun, .rifle]
+                  guard let idx = all.firstIndex(of: currentWeapon) else { return }
+                  for i in 1...3 {
+                      let next = all[(idx + i) % all.count]
+                      if (ammo[next] ?? 0) + (totalAmmo[next] ?? 0) > 0 {
+                          currentWeapon = next
+                          isReloading   = false
+                          canShoot      = true
+                          removeAllActions()
+                          return
                       }
                   }
               }
 
-              func physicsWorld(_ world: SCNPhysicsWorld, didBegin contact: SCNPhysicsContact) {
-                  let nodeA = contact.nodeA
-                  let nodeB = contact.nodeB
+              func addAmmo(for w: WeaponType, amount: Int) {
+                  totalAmmo[w, default: 0] += amount
+              }
 
-                  if nodeA.physicsBody?.categoryBitMask == PhysicsCategory.bullet && nodeB.physicsBody?.categoryBitMask == PhysicsCategory.enemy {
-                      handleHit(bullet: nodeA, enemy: nodeB)
-                  } else if nodeB.physicsBody?.categoryBitMask == PhysicsCategory.bullet && nodeA.physicsBody?.categoryBitMask == PhysicsCategory.enemy {
-                      handleHit(bullet: nodeB, enemy: nodeA)
+              func unlockWeapon(_ w: WeaponType) {
+                  if (ammo[w] ?? 0) == 0 { ammo[w] = w.ammoCapacity }
+              }
+          }
+          SWIFT_EOF
+
+      # ── EnemyNode ──────────────────────────────────────────────────────────
+      - name: 📄 Nodes/EnemyNode.swift
+        run: |
+          cat > ShadowVillage/Sources/Nodes/EnemyNode.swift << 'SWIFT_EOF'
+          import SpriteKit
+
+          class EnemyNode: SKNode {
+              let enemyType: EnemyType
+              var health:    CGFloat
+              var isAlive:   Bool = true
+              var lastAttackTime: TimeInterval = 0
+
+              private var bodyNode:    SKShapeNode!
+              private var healthBar:   SKShapeNode!
+              private var healthBarBg: SKShapeNode!
+
+              init(type: EnemyType) {
+                  self.enemyType = type
+                  self.health    = type.maxHealth
+                  super.init()
+                  buildVisuals()
+              }
+              required init?(coder: NSCoder) { fatalError() }
+
+              private func buildVisuals() {
+                  let r = enemyType.radius
+                  bodyNode = SKShapeNode(circleOfRadius: r)
+                  bodyNode.fillColor   = enemyType.bodyColor
+                  bodyNode.strokeColor = UIColor(white: 0.18, alpha: 1)
+                  bodyNode.lineWidth   = 2
+                  addChild(bodyNode)
+
+                  for xm: CGFloat in [-1, 1] {
+                      let eye = SKShapeNode(circleOfRadius: r * 0.17)
+                      eye.fillColor   = UIColor(red: 0.95, green: 0.08, blue: 0.08, alpha: 1)
+                      eye.strokeColor = .clear
+                      eye.position    = CGPoint(x: xm * r * 0.33, y: r * 0.22)
+                      addChild(eye)
+                  }
+
+                  if enemyType == .boss {
+                      let cp = CGMutablePath()
+                      cp.move(to: CGPoint(x: -22, y: r))
+                      cp.addLine(to: CGPoint(x: -11, y: r + 18))
+                      cp.addLine(to: CGPoint(x:   0, y: r +  9))
+                      cp.addLine(to: CGPoint(x:  11, y: r + 18))
+                      cp.addLine(to: CGPoint(x:  22, y: r))
+                      let crown = SKShapeNode(path: cp)
+                      crown.strokeColor = UIColor(red: 1, green: 0.8, blue: 0, alpha: 1)
+                      crown.lineWidth   = 3
+                      crown.lineCap     = .round
+                      addChild(crown)
+                      bodyNode.run(SKAction.repeatForever(SKAction.sequence([
+                          SKAction.scale(to: 1.06, duration: 0.5),
+                          SKAction.scale(to: 0.94, duration: 0.5)
+                      ])))
+                  }
+
+                  let bw: CGFloat = r * 3
+                  healthBarBg = SKShapeNode(rectOf: CGSize(width: bw, height: 5), cornerRadius: 2)
+                  healthBarBg.fillColor   = UIColor(red: 0.28, green: 0, blue: 0, alpha: 0.85)
+                  healthBarBg.strokeColor = .clear
+                  healthBarBg.position    = CGPoint(x: 0, y: r + 9)
+                  addChild(healthBarBg)
+
+                  healthBar = SKShapeNode(rectOf: CGSize(width: bw, height: 5), cornerRadius: 2)
+                  healthBar.fillColor   = UIColor(red: 0.8, green: 0.08, blue: 0.08, alpha: 1)
+                  healthBar.strokeColor = .clear
+                  healthBar.position    = CGPoint(x: 0, y: r + 9)
+                  addChild(healthBar)
+
+                  physicsBody = SKPhysicsBody(circleOfRadius: r)
+                  physicsBody?.categoryBitMask    = enemyType.physicsCategory
+                  physicsBody?.contactTestBitMask = PhysicsCategory.bullet | PhysicsCategory.player
+                  physicsBody?.collisionBitMask   = PhysicsCategory.wall | PhysicsCategory.player
+                  physicsBody?.allowsRotation     = false
+                  physicsBody?.restitution        = 0
+                  zPosition = 9
+              }
+
+              private func refreshBar() {
+                  healthBar.removeFromParent()
+                  let ratio = max(0.001, health / enemyType.maxHealth)
+                  let bw    = enemyType.radius * 3
+                  let nb    = SKShapeNode(rectOf: CGSize(width: bw * ratio, height: 5), cornerRadius: 2)
+                  nb.fillColor   = ratio > 0.5
+                      ? UIColor(red: 0.8, green: 0.08, blue: 0.08, alpha: 1)
+                      : UIColor(red: 1.0, green: 0.50, blue: 0.00, alpha: 1)
+                  nb.strokeColor = .clear
+                  nb.position    = CGPoint(x: -(bw * (1 - ratio)) / 2, y: enemyType.radius + 9)
+                  healthBar = nb
+                  addChild(healthBar)
+              }
+
+              func takeDamage(_ amount: CGFloat) {
+                  guard isAlive else { return }
+                  health -= amount
+                  refreshBar()
+                  spawnBlood(5)
+                  run(SKAction.sequence([
+                      SKAction.run { [weak self] in self?.bodyNode.fillColor = .white },
+                      SKAction.wait(forDuration: 0.07),
+                      SKAction.run { [weak self] in self?.bodyNode.fillColor = self?.enemyType.bodyColor ?? .red }
+                  ]))
+                  if health <= 0 { isAlive = false; die() }
+              }
+
+              private func spawnBlood(_ n: Int) {
+                  for _ in 0..<n {
+                      let p = SKShapeNode(circleOfRadius: CGFloat.random(in: 2...5))
+                      p.fillColor   = UIColor(red: 0.68, green: 0, blue: 0, alpha: 0.9)
+                      p.strokeColor = .clear
+                      p.position    = CGPoint(x: CGFloat.random(in: -10...10), y: CGFloat.random(in: -10...10))
+                      p.zPosition   = 13
+                      parent?.addChild(p)
+                      let a = CGFloat.random(in: 0...CGFloat.pi * 2)
+                      let d = CGFloat.random(in: 22...55)
+                      p.run(SKAction.sequence([
+                          SKAction.group([
+                              SKAction.move(by: CGVector(dx: cos(a) * d, dy: sin(a) * d), duration: 0.28),
+                              SKAction.fadeOut(withDuration: 0.28)
+                          ]),
+                          SKAction.removeFromParent()
+                      ]))
                   }
               }
 
-              private func handleHit(bullet: SCNNode, enemy: SCNNode) {
-                  bullet.removeFromParentNode()
-                  // Flash red to indicate hit
-                  let originalMaterial = enemy.geometry?.firstMaterial?.diffuse.contents
-                  enemy.geometry?.firstMaterial?.diffuse.contents = UIColor.white
-                  
-                  enemy.runAction(SCNAction.sequence([
-                      SCNAction.wait(duration: 0.1),
-                      SCNAction.run { _ in enemy.geometry?.firstMaterial?.diffuse.contents = originalMaterial },
-                      SCNAction.scale(by: 0.1, duration: 0.2),
-                      SCNAction.removeFromParentNode()
+              private func die() {
+                  removeAllActions()
+                  physicsBody = nil
+                  let pool = SKShapeNode(ellipseOf: CGSize(width: enemyType.radius * 3.2, height: enemyType.radius * 2))
+                  pool.fillColor   = UIColor(red: 0.38, green: 0, blue: 0, alpha: 0.7)
+                  pool.strokeColor = .clear
+                  pool.position    = position
+                  pool.zPosition   = 2
+                  parent?.addChild(pool)
+                  run(SKAction.sequence([
+                      SKAction.group([
+                          SKAction.rotate(byAngle: .pi * 2, duration: 0.38),
+                          SKAction.scale(to: 0.05, duration: 0.38),
+                          SKAction.fadeOut(withDuration: 0.38)
+                      ]),
+                      SKAction.removeFromParent()
                   ]))
-                  
-                  if let index = enemies.firstIndex(of: enemy) {
-                      enemies.remove(at: index)
+              }
+
+              func moveToward(target: CGPoint) {
+                  guard isAlive else { return }
+                  let dx   = target.x - position.x
+                  let dy   = target.y - position.y
+                  let dist = sqrt(dx * dx + dy * dy)
+                  if dist > 6 {
+                      physicsBody?.velocity = CGVector(dx: dx / dist * enemyType.speed, dy: dy / dist * enemyType.speed)
+                      zRotation = atan2(dy, dx)
+                  } else {
+                      physicsBody?.velocity = .zero
+                  }
+              }
+
+              func canAttack(at t: TimeInterval) -> Bool {
+                  return t - lastAttackTime >= enemyType.attackInterval
+              }
+          }
+          SWIFT_EOF
+
+      # ── HUDNode ────────────────────────────────────────────────────────────
+      - name: 📄 Nodes/HUDNode.swift
+        run: |
+          cat > ShadowVillage/Sources/Nodes/HUDNode.swift << 'SWIFT_EOF'
+          import SpriteKit
+
+          class HUDNode: SKNode {
+              private var healthBar:    SKShapeNode!
+              private var healthBarBg:  SKShapeNode!
+              private var ammoLabel:    SKLabelNode!
+              private var weaponLabel:  SKLabelNode!
+              private var scoreLabel:   SKLabelNode!
+              private var waveLabel:    SKLabelNode!
+              private var reloadLabel:  SKLabelNode!
+              private var crosshair:    SKShapeNode!
+              let barW: CGFloat = 190
+
+              override init() { super.init(); zPosition = 200 }
+              required init?(coder: NSCoder) { fatalError() }
+
+              func setup(size s: CGSize) {
+                  let l = -s.width / 2, t = s.height / 2
+                  let r =  s.width / 2, b = -s.height / 2
+
+                  let hpBg = SKShapeNode(rectOf: CGSize(width: barW + 4, height: 22), cornerRadius: 4)
+                  hpBg.fillColor   = UIColor(white: 0, alpha: 0.5)
+                  hpBg.strokeColor = UIColor(white: 1, alpha: 0.22)
+                  hpBg.position    = CGPoint(x: l + barW / 2 + 24, y: t - 34)
+                  addChild(hpBg)
+
+                  healthBarBg = SKShapeNode(rectOf: CGSize(width: barW, height: 16), cornerRadius: 3)
+                  healthBarBg.fillColor   = UIColor(red: 0.28, green: 0, blue: 0, alpha: 1)
+                  healthBarBg.strokeColor = .clear
+                  healthBarBg.position    = hpBg.position
+                  addChild(healthBarBg)
+
+                  healthBar = SKShapeNode(rectOf: CGSize(width: barW, height: 16), cornerRadius: 3)
+                  healthBar.fillColor   = UIColor(red: 0.10, green: 0.82, blue: 0.10, alpha: 1)
+                  healthBar.strokeColor = .clear
+                  healthBar.position    = hpBg.position
+                  addChild(healthBar)
+
+                  addChild(lbl("❤️", sz: 13, pos: CGPoint(x: l + 13, y: t - 40)))
+
+                  ammoLabel = lbl("15/60", sz: 22, font: "Courier-Bold",
+                                  pos: CGPoint(x: r - 22, y: b + 78), align: .right)
+                  addChild(ammoLabel)
+
+                  weaponLabel = lbl("[Handgun]", sz: 13,
+                                    pos: CGPoint(x: r - 22, y: b + 57),
+                                    color: UIColor(red: 1, green: 0.8, blue: 0.2, alpha: 1),
+                                    align: .right)
+                  addChild(weaponLabel)
+
+                  reloadLabel = lbl("RELOADING...", sz: 18, font: "Courier-Bold",
+                                    pos: CGPoint(x: r - 22, y: b + 100),
+                                    color: UIColor(red: 1, green: 0.5, blue: 0, alpha: 1),
+                                    align: .right)
+                  reloadLabel.isHidden = true
+                  addChild(reloadLabel)
+
+                  scoreLabel = lbl("SCORE: 0", sz: 17, font: "Courier-Bold",
+                                   pos: CGPoint(x: 0, y: t - 34),
+                                   color: UIColor(red: 1, green: 0.9, blue: 0.2, alpha: 1))
+                  addChild(scoreLabel)
+
+                  waveLabel = lbl("WAVE 1", sz: 14, font: "Courier-Bold",
+                                  pos: CGPoint(x: 0, y: t - 56),
+                                  color: UIColor(red: 0.9, green: 0.2, blue: 0.2, alpha: 1))
+                  addChild(waveLabel)
+
+                  let cs: CGFloat = 18
+                  let cp = CGMutablePath()
+                  cp.move(to: CGPoint(x: -cs, y: 0)); cp.addLine(to: CGPoint(x: -5, y: 0))
+                  cp.move(to: CGPoint(x:   5, y: 0)); cp.addLine(to: CGPoint(x: cs, y: 0))
+                  cp.move(to: CGPoint(x: 0, y: -cs)); cp.addLine(to: CGPoint(x: 0, y: -5))
+                  cp.move(to: CGPoint(x: 0, y:   5)); cp.addLine(to: CGPoint(x: 0, y: cs))
+                  crosshair = SKShapeNode(path: cp)
+                  crosshair.strokeColor = UIColor(red: 1, green: 0.15, blue: 0.15, alpha: 0.85)
+                  crosshair.lineWidth   = 1.5
+                  crosshair.isHidden    = true
+                  addChild(crosshair)
+
+                  let swapN = SKNode()
+                  swapN.name      = "swap_btn"
+                  swapN.position  = CGPoint(x: r - 45, y: b + 34)
+                  swapN.zPosition = 210
+                  let sbg = SKShapeNode(rectOf: CGSize(width: 62, height: 28), cornerRadius: 6)
+                  sbg.fillColor   = UIColor(red: 0.18, green: 0.18, blue: 0.42, alpha: 0.85)
+                  sbg.strokeColor = UIColor(white: 0.55, alpha: 0.45)
+                  sbg.lineWidth   = 1.2
+                  sbg.name        = "swap_btn"
+                  swapN.addChild(sbg)
+                  let sl = lbl("SWAP", sz: 11, font: "Courier-Bold", pos: .zero)
+                  sl.name = "swap_btn"
+                  swapN.addChild(sl)
+                  addChild(swapN)
+              }
+
+              func update(health: CGFloat, maxHealth: CGFloat, ammo: Int, totalAmmo: Int,
+                          weapon: WeaponType, score: Int, wave: Int, isReloading: Bool) {
+                  let ratio = max(0, health / maxHealth)
+                  let newW  = max(1, barW * ratio)
+                  healthBar.removeFromParent()
+                  let nb = SKShapeNode(rectOf: CGSize(width: newW, height: 16), cornerRadius: 3)
+                  nb.fillColor = ratio > 0.5
+                      ? UIColor(red: 0.10, green: 0.82, blue: 0.10, alpha: 1)
+                      : ratio > 0.25
+                      ? UIColor(red: 0.90, green: 0.60, blue: 0.00, alpha: 1)
+                      : UIColor(red: 0.90, green: 0.10, blue: 0.10, alpha: 1)
+                  nb.strokeColor = .clear
+                  nb.position    = CGPoint(x: healthBarBg.position.x - (barW - newW) / 2,
+                                           y: healthBarBg.position.y)
+                  healthBar = nb
+                  addChild(healthBar)
+
+                  ammoLabel.text      = "\(ammo)/\(totalAmmo)"
+                  ammoLabel.fontColor = ammo == 0 ? .red : ammo <= 3 ? .orange : .white
+                  weaponLabel.text    = "[\(weapon.rawValue)]"
+                  weaponLabel.fontColor = weapon.color
+                  scoreLabel.text     = "SCORE: \(score)"
+                  waveLabel.text      = "WAVE \(wave)"
+                  reloadLabel.isHidden = !isReloading
+              }
+
+              func showCrosshair(at pos: CGPoint) { crosshair.position = pos; crosshair.isHidden = false }
+              func hideCrosshair() { crosshair.isHidden = true }
+
+              func showMessage(_ text: String, color: UIColor = .white, duration: TimeInterval = 2.0) {
+                  let node = SKLabelNode(fontNamed: "Courier-Bold")
+                  node.text      = text
+                  node.fontSize  = 26
+                  node.fontColor = color
+                  node.position  = CGPoint(x: 0, y: 40)
+                  node.zPosition = 300
+                  node.setScale(0.4)
+                  node.alpha = 0
+                  addChild(node)
+                  node.run(SKAction.sequence([
+                      SKAction.group([
+                          SKAction.scale(to: 1.15, duration: 0.2),
+                          SKAction.fadeIn(withDuration: 0.2)
+                      ]),
+                      SKAction.scale(to: 1.0, duration: 0.1),
+                      SKAction.wait(forDuration: duration - 0.5),
+                      SKAction.group([
+                          SKAction.fadeOut(withDuration: 0.3),
+                          SKAction.moveBy(x: 0, y: 28, duration: 0.3)
+                      ]),
+                      SKAction.removeFromParent()
+                  ]))
+              }
+
+              private func lbl(_ text: String, sz: CGFloat, font: String = "Courier-Bold",
+                               pos: CGPoint, color: UIColor = .white,
+                               align: SKLabelHorizontalAlignmentMode = .center) -> SKLabelNode {
+                  let l = SKLabelNode(fontNamed: font)
+                  l.text = text; l.fontSize = sz; l.fontColor = color
+                  l.horizontalAlignmentMode = align
+                  l.verticalAlignmentMode   = .center
+                  l.position = pos
+                  return l
+              }
+          }
+          SWIFT_EOF
+
+      # ── MainMenuScene ──────────────────────────────────────────────────────
+      - name: 📄 Scenes/MainMenuScene.swift
+        run: |
+          cat > ShadowVillage/Sources/Scenes/MainMenuScene.swift << 'SWIFT_EOF'
+          import SpriteKit
+
+          class MainMenuScene: SKScene {
+
+              override func didMove(to view: SKView) {
+                  backgroundColor = UIColor(red: 0.04, green: 0.03, blue: 0.02, alpha: 1)
+                  buildStars()
+                  buildVillage()
+                  buildMoon()
+                  buildFog()
+                  buildTitle()
+                  buildMenu()
+              }
+
+              private func buildStars() {
+                  for _ in 0..<90 {
+                      let s = SKShapeNode(circleOfRadius: CGFloat.random(in: 0.5...2))
+                      s.fillColor   = UIColor(white: CGFloat.random(in: 0.4...0.9),
+                                              alpha: CGFloat.random(in: 0.35...0.85))
+                      s.strokeColor = .clear
+                      s.position    = CGPoint(x: CGFloat.random(in: 0...size.width),
+                                              y: CGFloat.random(in: 0...size.height))
+                      addChild(s)
+                      s.run(SKAction.repeatForever(SKAction.sequence([
+                          SKAction.fadeAlpha(to: CGFloat.random(in: 0.08...0.35),
+                                             duration: CGFloat.random(in: 0.6...2.2)),
+                          SKAction.fadeAlpha(to: CGFloat.random(in: 0.55...1.0),
+                                             duration: CGFloat.random(in: 0.6...2.2))
+                      ])))
+                  }
+              }
+
+              private func buildVillage() {
+                  let roofColor = UIColor(red: 0.07, green: 0.05, blue: 0.03, alpha: 1)
+                  let wallColor = UIColor(red: 0.09, green: 0.07, blue: 0.04, alpha: 1)
+                  let buildings: [(CGFloat, CGFloat, CGFloat)] = [
+                      (0.08, 90, 100), (0.18, 70, 130), (0.30, 110, 90),
+                      (0.44, 80, 115), (0.56, 95, 80),  (0.68, 75, 140),
+                      (0.80, 100, 95), (0.92, 65, 110)
+                  ]
+                  for (xf, w, h) in buildings {
+                      let wall = SKShapeNode(rectOf: CGSize(width: w, height: h))
+                      wall.fillColor   = wallColor
+                      wall.strokeColor = .clear
+                      wall.position    = CGPoint(x: size.width * xf, y: h / 2)
+                      wall.zPosition   = 1
+                      addChild(wall)
+
+                      let rp = CGMutablePath()
+                      let rh = CGFloat.random(in: 20...48)
+                      rp.move(to: CGPoint(x: -(w / 2 + 4), y: 0))
+                      rp.addLine(to: CGPoint(x: 0, y: rh))
+                      rp.addLine(to: CGPoint(x: w / 2 + 4, y: 0))
+                      rp.closeSubpath()
+                      let roof = SKShapeNode(path: rp)
+                      roof.fillColor   = roofColor
+                      roof.strokeColor = .clear
+                      roof.position    = CGPoint(x: size.width * xf, y: h)
+                      roof.zPosition   = 2
+                      addChild(roof)
+
+                      let win = SKShapeNode(rectOf: CGSize(width: 12, height: 16), cornerRadius: 2)
+                      win.fillColor   = UIColor(red: 0.85, green: 0.72, blue: 0.30, alpha: 0.4)
+                      win.strokeColor = .clear
+                      win.position    = CGPoint(x: size.width * xf, y: CGFloat.random(in: 20...h * 0.6))
+                      win.zPosition   = 3
+                      addChild(win)
+                      win.run(SKAction.repeatForever(SKAction.sequence([
+                          SKAction.fadeAlpha(to: 0.15, duration: CGFloat.random(in: 0.08...0.3)),
+                          SKAction.fadeAlpha(to: CGFloat.random(in: 0.3...0.6),
+                                             duration: CGFloat.random(in: 0.06...0.25))
+                      ])))
+                  }
+              }
+
+              private func buildMoon() {
+                  let moon = SKShapeNode(circleOfRadius: 46)
+                  moon.fillColor   = UIColor(red: 0.86, green: 0.83, blue: 0.70, alpha: 1)
+                  moon.strokeColor = UIColor(red: 1, green: 0.96, blue: 0.80, alpha: 0.30)
+                  moon.lineWidth   = 4
+                  moon.position    = CGPoint(x: size.width * 0.76, y: size.height * 0.78)
+                  moon.zPosition   = 0
+                  addChild(moon)
+
+                  let glow = SKShapeNode(circleOfRadius: 70)
+                  glow.fillColor   = UIColor(red: 1, green: 0.95, blue: 0.75, alpha: 0.06)
+                  glow.strokeColor = .clear
+                  glow.position    = moon.position
+                  addChild(glow)
+                  glow.run(SKAction.repeatForever(SKAction.sequence([
+                      SKAction.fadeAlpha(to: 0.02, duration: 1.8),
+                      SKAction.fadeAlpha(to: 0.10, duration: 1.8)
+                  ])))
+
+                  for i in 0..<4 {
+                      let bat = SKShapeNode(circleOfRadius: 4)
+                      bat.fillColor   = UIColor(white: 0.05, alpha: 1)
+                      bat.strokeColor = .clear
+                      bat.position    = CGPoint(x: size.width * 0.76 + CGFloat(i * 20 - 30),
+                                                y: size.height * 0.78 + 60 + CGFloat(i * 15))
+                      bat.zPosition   = 5
+                      addChild(bat)
+                      bat.run(SKAction.repeatForever(SKAction.sequence([
+                          SKAction.moveBy(x: CGFloat.random(in: -40...40),
+                                          y: CGFloat.random(in: -15...25), duration: 1.2),
+                          SKAction.moveBy(x: CGFloat.random(in: -40...40),
+                                          y: CGFloat.random(in: -25...15), duration: 1.2)
+                      ])))
+                  }
+              }
+
+              private func buildFog() {
+                  for _ in 0..<8 {
+                      let fog = SKShapeNode(ellipseOf: CGSize(
+                          width:  CGFloat.random(in: 180...340),
+                          height: CGFloat.random(in: 30...70)
+                      ))
+                      fog.fillColor   = UIColor(red: 0.55, green: 0.55, blue: 0.65,
+                                                alpha: CGFloat.random(in: 0.04...0.12))
+                      fog.strokeColor = .clear
+                      fog.position    = CGPoint(x: CGFloat.random(in: 0...size.width),
+                                                y: CGFloat.random(in: 20...140))
+                      fog.zPosition   = 4
+                      addChild(fog)
+                      let dur = TimeInterval(CGFloat.random(in: 6...14))
+                      fog.run(SKAction.repeatForever(SKAction.sequence([
+                          SKAction.moveBy(x: CGFloat.random(in: -80...80), y: 0, duration: dur),
+                          SKAction.moveBy(x: CGFloat.random(in: -80...80), y: 0, duration: dur)
+                      ])))
+                  }
+              }
+
+              private func buildTitle() {
+                  let shadow = SKLabelNode(fontNamed: "Courier-Bold")
+                  shadow.text      = "SHADOW VILLAGE"
+                  shadow.fontSize  = 52
+                  shadow.fontColor = UIColor(white: 0, alpha: 0.7)
+                  shadow.position  = CGPoint(x: size.width / 2 + 3, y: size.height * 0.72 - 3)
+                  shadow.zPosition = 9
+                  addChild(shadow)
+
+                  let title = SKLabelNode(fontNamed: "Courier-Bold")
+                  title.text      = "SHADOW VILLAGE"
+                  title.fontSize  = 52
+                  title.fontColor = UIColor(red: 0.9, green: 0.08, blue: 0.08, alpha: 1)
+                  title.position  = CGPoint(x: size.width / 2, y: size.height * 0.72)
+                  title.zPosition = 10
+                  addChild(title)
+                  title.run(SKAction.repeatForever(SKAction.sequence([
+                      SKAction.fadeAlpha(to: 0.75, duration: 1.4),
+                      SKAction.fadeAlpha(to: 1.0, duration: 1.4)
+                  ])))
+
+                  let sub = SKLabelNode(fontNamed: "Courier")
+                  sub.text      = "S U R V I V A L  H O R R O R"
+                  sub.fontSize  = 16
+                  sub.fontColor = UIColor(red: 0.7, green: 0.5, blue: 0.2, alpha: 1)
+                  sub.position  = CGPoint(x: size.width / 2, y: size.height * 0.72 - 42)
+                  sub.zPosition = 10
+                  addChild(sub)
+              }
+
+              private func buildMenu() {
+                  let items: [(String, String, UIColor)] = [
+                      ("▶  START GAME", "start", UIColor(red: 0.55, green: 0,    blue: 0,    alpha: 0.85)),
+                      ("⚙  HOW TO PLAY","how",   UIColor(red: 0.18, green: 0.10, blue: 0.04, alpha: 0.85)),
+                      ("✕  QUIT",       "quit",  UIColor(red: 0.12, green: 0.04, blue: 0.04, alpha: 0.85))
+                  ]
+                  for (i, (title, name, color)) in items.enumerated() {
+                      let yp   = size.height * 0.50 - CGFloat(i) * 72
+                      let node = SKNode()
+                      node.name      = name
+                      node.position  = CGPoint(x: size.width / 2, y: yp)
+                      node.zPosition = 20
+                      let bg = SKShapeNode(rectOf: CGSize(width: 240, height: 52), cornerRadius: 10)
+                      bg.fillColor   = color
+                      bg.strokeColor = UIColor(red: 0.75, green: 0.15, blue: 0.15, alpha: 0.8)
+                      bg.lineWidth   = 2
+                      bg.name        = name
+                      node.addChild(bg)
+                      let lbl = SKLabelNode(fontNamed: "Courier-Bold")
+                      lbl.text                  = title
+                      lbl.fontSize              = 21
+                      lbl.fontColor             = .white
+                      lbl.verticalAlignmentMode = .center
+                      lbl.name                  = name
+                      node.addChild(lbl)
+                      node.alpha = 0
+                      addChild(node)
+                      node.run(SKAction.sequence([
+                          SKAction.wait(forDuration: 0.3 + Double(i) * 0.15),
+                          SKAction.fadeIn(withDuration: 0.4)
+                      ]))
+                  }
+              }
+
+              override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+                  guard let t = touches.first else { return }
+                  for n in nodes(at: t.location(in: self)) {
+                      let nm = n.name ?? n.parent?.name ?? ""
+                      if nm == "start" {
+                          let g = GameScene(size: size)
+                          g.scaleMode = .aspectFill
+                          view?.presentScene(g, transition: .fade(withDuration: 1.2))
+                          return
+                      }
+                      if nm == "how"  { showHelp(); return }
+                      if nm == "quit" {
+                          UIApplication.shared.perform(#selector(NSXPCConnection.suspend))
+                          return
+                      }
+                  }
+              }
+
+              private func showHelp() {
+                  let ov = SKShapeNode(rectOf: size)
+                  ov.fillColor   = UIColor(white: 0, alpha: 0.88)
+                  ov.strokeColor = .clear
+                  ov.position    = CGPoint(x: size.width / 2, y: size.height / 2)
+                  ov.zPosition   = 50
+                  ov.name        = "overlay"
+                  addChild(ov)
+                  let lines = [
+                      "HOW TO PLAY", "",
+                      "LEFT JOYSTICK  – Move",
+                      "RIGHT JOYSTICK – Aim & Auto-Fire",
+                      "SWAP button    – Change weapon",
+                      "Right tap      – Manual fire",
+                      "", "Survive all 5 waves!",
+                      "Kill the boss to win!", "", "TAP to close"
+                  ]
+                  for (i, line) in lines.enumerated() {
+                      let l = SKLabelNode(fontNamed: i == 0 ? "Courier-Bold" : "Courier")
+                      l.text      = line
+                      l.fontSize  = i == 0 ? 24 : 16
+                      l.fontColor = i == 0 ? UIColor(red: 1, green: 0.8, blue: 0.2, alpha: 1) : .white
+                      l.position  = CGPoint(x: size.width / 2, y: size.height * 0.82 - CGFloat(i) * 30)
+                      l.zPosition = 51
+                      l.name      = "overlay"
+                      addChild(l)
+                  }
+              }
+
+              override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+                  guard let t = touches.first else { return }
+                  if nodes(at: t.location(in: self)).contains(where: { $0.name == "overlay" }) {
+                      children.filter { $0.name == "overlay" }.forEach { $0.removeFromParent() }
                   }
               }
           }
           SWIFT_EOF
 
-      # ── HUDOverlayScene (SpriteKit Overlay) ────────────────────────────────
-      - name: 📄 Scenes/HUDOverlayScene.swift
+      # ── GameOverScene ──────────────────────────────────────────────────────
+      - name: 📄 Scenes/GameOverScene.swift
         run: |
-          cat > ShadowVillage3D/Sources/Scenes/HUDOverlayScene.swift << 'SWIFT_EOF'
+          cat > ShadowVillage/Sources/Scenes/GameOverScene.swift << 'SWIFT_EOF'
           import SpriteKit
 
-          class HUDOverlayScene: SKScene {
-              weak var gameScene: GameScene?
-              
-              var leftJoystick: SKShapeNode!
-              var leftKnob: SKShapeNode!
-              var rightJoystick: SKShapeNode!
-              var rightKnob: SKShapeNode!
-              var crosshair: SKShapeNode!
-              
-              let joyRadius: CGFloat = 60.0
-              var leftTouch: UITouch?
-              var rightTouch: UITouch?
+          class GameOverScene: SKScene {
+              let finalScore: Int
+              let finalWave:  Int
+              let isVictory:  Bool
 
-              init(size: CGSize, gameScene: GameScene) {
-                  self.gameScene = gameScene
+              init(size: CGSize, score: Int, wave: Int, isVictory: Bool = false) {
+                  self.finalScore = score
+                  self.finalWave  = wave
+                  self.isVictory  = isVictory
                   super.init(size: size)
-                  self.scaleMode = .resizeFill
-                  self.backgroundColor = .clear
-                  setupUI()
               }
-              required init?(coder aDecoder: NSCoder) { fatalError() }
+              required init?(coder: NSCoder) { fatalError() }
 
-              private func setupUI() {
-                  // Left Joystick (Movement)
-                  leftJoystick = SKShapeNode(circleOfRadius: joyRadius)
-                  leftJoystick.fillColor = UIColor(white: 1.0, alpha: 0.1)
-                  leftJoystick.strokeColor = UIColor(white: 1.0, alpha: 0.3)
-                  leftJoystick.position = CGPoint(x: joyRadius + 40, y: joyRadius + 40)
-                  addChild(leftJoystick)
-                  
-                  leftKnob = SKShapeNode(circleOfRadius: joyRadius * 0.4)
-                  leftKnob.fillColor = UIColor(white: 1.0, alpha: 0.4)
-                  leftKnob.strokeColor = .clear
-                  leftJoystick.addChild(leftKnob)
+              override func didMove(to view: SKView) {
+                  backgroundColor = UIColor(red: 0.04, green: 0.0, blue: 0.0, alpha: 1)
+                  if !isVictory {
+                      for _ in 0..<22 {
+                          let d = SKShapeNode(rectOf: CGSize(
+                              width:  CGFloat.random(in: 3...8),
+                              height: CGFloat.random(in: 18...60)
+                          ), cornerRadius: 3)
+                          d.fillColor   = UIColor(red: 0.4, green: 0, blue: 0,
+                                                  alpha: CGFloat.random(in: 0.3...0.7))
+                          d.strokeColor = .clear
+                          d.position    = CGPoint(x: CGFloat.random(in: 0...size.width),
+                                                  y: CGFloat.random(in: 0...size.height))
+                          addChild(d)
+                      }
+                  } else {
+                      for _ in 0..<40 {
+                          let sp = SKShapeNode(circleOfRadius: CGFloat.random(in: 2...6))
+                          sp.fillColor   = UIColor(hue: CGFloat.random(in: 0...1),
+                                                   saturation: 0.8, brightness: 1, alpha: 0.7)
+                          sp.strokeColor = .clear
+                          sp.position    = CGPoint(x: CGFloat.random(in: 0...size.width),
+                                                   y: CGFloat.random(in: 0...size.height))
+                          addChild(sp)
+                          sp.run(SKAction.repeatForever(SKAction.sequence([
+                              SKAction.fadeAlpha(to: 0.1, duration: CGFloat.random(in: 0.4...1.2)),
+                              SKAction.fadeAlpha(to: 0.9, duration: CGFloat.random(in: 0.4...1.2))
+                          ])))
+                      }
+                  }
 
-                  // Right Joystick (Look/Aim)
-                  rightJoystick = SKShapeNode(circleOfRadius: joyRadius)
-                  rightJoystick.fillColor = UIColor(white: 1.0, alpha: 0.1)
-                  rightJoystick.strokeColor = UIColor(white: 1.0, alpha: 0.3)
-                  rightJoystick.position = CGPoint(x: size.width - joyRadius - 40, y: joyRadius + 40)
-                  addChild(rightJoystick)
-                  
-                  rightKnob = SKShapeNode(circleOfRadius: joyRadius * 0.4)
-                  rightKnob.fillColor = UIColor(white: 1.0, alpha: 0.4)
-                  rightKnob.strokeColor = .clear
-                  rightJoystick.addChild(rightKnob)
-                  
-                  // Crosshair in center of screen
-                  crosshair = SKShapeNode(circleOfRadius: 4)
-                  crosshair.fillColor = .white
-                  crosshair.strokeColor = .clear
-                  crosshair.position = CGPoint(x: size.width / 2, y: size.height / 2)
-                  addChild(crosshair)
+                  let tt = isVictory ? "MISSION COMPLETE" : "YOU DIED"
+                  let tc = isVictory
+                      ? UIColor(red: 1, green: 0.82, blue: 0, alpha: 1)
+                      : UIColor(red: 0.95, green: 0, blue: 0, alpha: 1)
+                  let title = makeLbl(tt, font: "Courier-Bold", sz: 46, color: tc,
+                                      pos: CGPoint(x: size.width / 2, y: size.height * 0.73))
+                  title.setScale(0.25)
+                  addChild(title)
+                  title.run(SKAction.sequence([
+                      SKAction.scale(to: 1.12, duration: 0.38),
+                      SKAction.scale(to: 1.0, duration: 0.12)
+                  ]))
+
+                  let stats = [
+                      "WAVES SURVIVED : \(finalWave)",
+                      "FINAL SCORE    : \(finalScore)"
+                  ]
+                  for (i, s) in stats.enumerated() {
+                      let l = makeLbl(s, font: "Courier", sz: 20,
+                                      color: UIColor(white: 0.85, alpha: 1),
+                                      pos: CGPoint(x: size.width / 2,
+                                                   y: size.height * 0.57 - CGFloat(i) * 36))
+                      l.alpha = 0
+                      l.run(SKAction.sequence([
+                          SKAction.wait(forDuration: 0.5 + Double(i) * 0.28),
+                          SKAction.fadeIn(withDuration: 0.4)
+                      ]))
+                      addChild(l)
+                  }
+
+                  let btns: [(String, String, UIColor, UIColor)] = [
+                      ("▶  PLAY AGAIN", "play_again",
+                       UIColor(red: 0.55, green: 0, blue: 0, alpha: 0.85),
+                       UIColor(red: 0.9, green: 0.1, blue: 0.1, alpha: 1)),
+                      ("MAIN MENU", "main_menu",
+                       UIColor(red: 0.12, green: 0.04, blue: 0.04, alpha: 0.85),
+                       UIColor(red: 0.4, green: 0.2, blue: 0.2, alpha: 0.8))
+                  ]
+                  for (i, (t, n, fc, sc)) in btns.enumerated() {
+                      let yp   = size.height * 0.35 - CGFloat(i) * 60
+                      let node = SKNode()
+                      node.name      = n
+                      node.position  = CGPoint(x: size.width / 2, y: yp)
+                      node.zPosition = 20
+                      node.alpha     = 0
+                      let bg = SKShapeNode(rectOf: CGSize(width: 220, height: 48), cornerRadius: 10)
+                      bg.fillColor = fc; bg.strokeColor = sc; bg.lineWidth = 2; bg.name = n
+                      node.addChild(bg)
+                      let lnode = SKLabelNode(fontNamed: "Courier-Bold")
+                      lnode.text = t; lnode.fontSize = 20; lnode.fontColor = .white
+                      lnode.verticalAlignmentMode = .center; lnode.name = n
+                      node.addChild(lnode)
+                      addChild(node)
+                      node.run(SKAction.sequence([
+                          SKAction.wait(forDuration: 1.4 + Double(i) * 0.5),
+                          SKAction.fadeIn(withDuration: 0.5)
+                      ]))
+                  }
               }
-              
+
+              private func makeLbl(_ text: String, font: String, sz: CGFloat,
+                                   color: UIColor, pos: CGPoint) -> SKLabelNode {
+                  let l = SKLabelNode(fontNamed: font)
+                  l.text = text; l.fontSize = sz; l.fontColor = color
+                  l.position = pos
+                  l.horizontalAlignmentMode = .center
+                  l.verticalAlignmentMode   = .center
+                  return l
+              }
+
               override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-                  for touch in touches {
-                      let location = touch.location(in: self)
-                      if location.x < size.width / 2 && leftTouch == nil {
-                          leftTouch = touch
-                      } else if location.x >= size.width / 2 && rightTouch == nil {
-                          rightTouch = touch
+                  guard let t = touches.first else { return }
+                  for n in nodes(at: t.location(in: self)) {
+                      let nm = n.name ?? n.parent?.name ?? ""
+                      if nm == "play_again" {
+                          let g = GameScene(size: size)
+                          g.scaleMode = .aspectFill
+                          view?.presentScene(g, transition: .fade(withDuration: 1.0))
+                          return
+                      }
+                      if nm == "main_menu" {
+                          let m = MainMenuScene(size: size)
+                          m.scaleMode = .aspectFill
+                          view?.presentScene(m, transition: .fade(withDuration: 1.0))
+                          return
                       }
                   }
               }
-              
+          }
+          SWIFT_EOF
+
+      # ── GameScene ──────────────────────────────────────────────────────────
+      - name: 📄 Scenes/GameScene.swift
+        run: |
+          cat > ShadowVillage/Sources/Scenes/GameScene.swift << 'SWIFT_EOF'
+          import SpriteKit
+
+          class GameScene: SKScene, SKPhysicsContactDelegate {
+
+              private var player:      PlayerNode!
+              private var hud:         HUDNode!
+              private var moveJS:      JoystickNode!
+              private var aimJS:       JoystickNode!
+              private var enemies:     [EnemyNode] = []
+              private let worldNode  = SKNode()
+              private let mapW: CGFloat = 1800, mapH: CGFloat = 1400
+              private var wave        = 0
+              private var lastUpdate: TimeInterval = 0
+              private var waveTimer:  TimeInterval = 0
+              private let waveDelay:  TimeInterval = 4.0
+              private var waveActive  = false
+              private var bossSpawned = false
+              private var gameOver    = false
+              private var isAutoShooting = false
+              private weak var aimTouch: UITouch?
+
+              override func didMove(to view: SKView) {
+                  physicsWorld.gravity          = .zero
+                  physicsWorld.contactDelegate  = self
+                  backgroundColor = UIColor(red: 0.06, green: 0.05, blue: 0.02, alpha: 1)
+                  addChild(worldNode)
+                  buildMap()
+                  spawnPlayer()
+                  setupCamera()
+                  setupHUD()
+                  setupJoysticks()
+                  waveTimer = waveDelay
+                  hud.showMessage("WAVE 1 INCOMING!", color: UIColor(red: 1, green: 0.2, blue: 0.2, alpha: 1), duration: 2.5)
+              }
+
+              private func buildMap() {
+                  let tileColors: [UIColor] = [
+                      UIColor(red: 0.12, green: 0.10, blue: 0.06, alpha: 1),
+                      UIColor(red: 0.10, green: 0.09, blue: 0.05, alpha: 1),
+                      UIColor(red: 0.14, green: 0.11, blue: 0.07, alpha: 1)
+                  ]
+                  let ts: CGFloat = 90
+                  let cols = Int(mapW / ts) + 1, rows = Int(mapH / ts) + 1
+                  for row in 0..<rows {
+                      for col in 0..<cols {
+                          let tile = SKShapeNode(rectOf: CGSize(width: ts - 1, height: ts - 1))
+                          tile.fillColor   = tileColors[(row + col) % tileColors.count]
+                          tile.strokeColor = UIColor(white: 0, alpha: 0.15)
+                          tile.lineWidth   = 1
+                          tile.position    = CGPoint(x: CGFloat(col) * ts + ts / 2,
+                                                     y: CGFloat(row) * ts + ts / 2)
+                          tile.zPosition   = 0
+                          worldNode.addChild(tile)
+                      }
+                  }
+                  buildWall(rect: CGRect(x: 0,    y: -30,  width: mapW, height: 30))
+                  buildWall(rect: CGRect(x: 0,    y: mapH, width: mapW, height: 30))
+                  buildWall(rect: CGRect(x: -30,  y: 0,    width: 30,   height: mapH))
+                  buildWall(rect: CGRect(x: mapW, y: 0,    width: 30,   height: mapH))
+
+                  let obstacles: [(CGFloat, CGFloat, CGFloat, CGFloat)] = [
+                      (250, 300, 120, 80), (600, 700,  80, 200), (900,  200, 200,  80),
+                      (1200, 500, 90, 300),(400, 900, 150,  90), (700, 1100,  80, 160),
+                      (1100, 900, 200, 80),(1400, 300, 80, 220), (1500,1000, 140,  90),
+                      (300, 600, 90, 90),  (1000, 700, 90,  90), (800,  400, 100,  60)
+                  ]
+                  for (x, y, w, h) in obstacles { buildWall(rect: CGRect(x: x, y: y, width: w, height: h)) }
+              }
+
+              private func buildWall(rect r: CGRect) {
+                  let wall = SKShapeNode(rectOf: CGSize(width: r.width, height: r.height))
+                  wall.fillColor   = UIColor(red: 0.16, green: 0.12, blue: 0.08, alpha: 1)
+                  wall.strokeColor = UIColor(red: 0.24, green: 0.18, blue: 0.10, alpha: 1)
+                  wall.lineWidth   = 2
+                  wall.position    = CGPoint(x: r.midX, y: r.midY)
+                  wall.zPosition   = 3
+                  wall.physicsBody = SKPhysicsBody(rectangleOf: CGSize(width: r.width, height: r.height))
+                  wall.physicsBody?.isDynamic          = false
+                  wall.physicsBody?.categoryBitMask    = PhysicsCategory.wall
+                  wall.physicsBody?.collisionBitMask   = PhysicsCategory.player | PhysicsCategory.enemy | PhysicsCategory.boss
+                  worldNode.addChild(wall)
+              }
+
+              private func spawnPlayer() {
+                  player          = PlayerNode()
+                  player.position = CGPoint(x: mapW / 2, y: mapH / 2)
+                  worldNode.addChild(player)
+              }
+
+              private func setupCamera() {
+                  let cam = SKCameraNode()
+                  camera = cam
+                  addChild(cam)
+              }
+
+              private func setupHUD() {
+                  hud = HUDNode()
+                  hud.setup(size: size)
+                  camera?.addChild(hud)
+              }
+
+              private func setupJoysticks() {
+                  let jR   = size.height * 0.13
+                  moveJS   = JoystickNode(radius: jR)
+                  moveJS.position = CGPoint(x: -size.width / 2 + jR + 24, y: -size.height / 2 + jR + 24)
+                  aimJS    = JoystickNode(radius: jR)
+                  aimJS.position  = CGPoint(x:  size.width / 2 - jR - 24, y: -size.height / 2 + jR + 24)
+                  camera?.addChild(moveJS)
+                  camera?.addChild(aimJS)
+              }
+
+              private func spawnWave() {
+                  wave      += 1
+                  waveActive = true
+                  hud.showMessage("⚠ WAVE \(wave) ⚠", color: UIColor(red: 1, green: 0.2, blue: 0.2, alpha: 1), duration: 2.5)
+                  if wave == 5 { spawnBoss(); return }
+
+                  var pool: [EnemyType] = []
+                  for _ in 0..<(3 + wave * 2) { pool.append(.villager) }
+                  for _ in 0..<(wave / 2)      { pool.append(.brute) }
+                  for _ in 0..<(wave / 2)      { pool.append(.fast) }
+
+                  for (i, type) in pool.enumerated() {
+                      run(SKAction.sequence([
+                          SKAction.wait(forDuration: Double(i) * 0.35),
+                          SKAction.run { [weak self] in self?.spawnEnemy(type: type) }
+                      ]))
+                  }
+                  if wave > 1 { dropAmmoCrate() }
+              }
+
+              private func spawnBoss() {
+                  bossSpawned = true
+                  hud.showMessage("⚠ EL GIGANTE ARRIVES ⚠", color: UIColor(red: 1, green: 0, blue: 0, alpha: 1), duration: 3.0)
+                  let boss = EnemyNode(type: .boss)
+                  boss.position = CGPoint(x: mapW * 0.15, y: mapH * 0.5)
+                  worldNode.addChild(boss)
+                  enemies.append(boss)
+              }
+
+              private func spawnEnemy(type: EnemyType) {
+                  let e = EnemyNode(type: type)
+                  e.position = randomEdgeSpawn()
+                  worldNode.addChild(e)
+                  enemies.append(e)
+              }
+
+              private func randomEdgeSpawn() -> CGPoint {
+                  let m: CGFloat = 60
+                  switch Int.random(in: 0...3) {
+                  case 0:  return CGPoint(x: CGFloat.random(in: m...mapW - m), y: m)
+                  case 1:  return CGPoint(x: CGFloat.random(in: m...mapW - m), y: mapH - m)
+                  case 2:  return CGPoint(x: m,       y: CGFloat.random(in: m...mapH - m))
+                  default: return CGPoint(x: mapW - m, y: CGFloat.random(in: m...mapH - m))
+                  }
+              }
+
+              private func dropAmmoCrate() {
+                  let crate = SKShapeNode(rectOf: CGSize(width: 28, height: 28), cornerRadius: 4)
+                  crate.fillColor = .brown; crate.position = CGPoint(x: CGFloat.random(in: 200...mapW-200), y: CGFloat.random(in: 200...mapH-200))
+                  crate.name = "ammo_crate"
+                  crate.physicsBody = SKPhysicsBody(rectangleOf: CGSize(width: 28, height: 28))
+                  crate.physicsBody?.categoryBitMask = PhysicsCategory.item
+                  crate.physicsBody?.isDynamic = false
+                  worldNode.addChild(crate)
+              }
+
+              override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+                  for t in touches {
+                      let camLoc = t.location(in: camera!)
+                      for n in nodes(at: camLoc) { if n.name == "swap_btn" { player.nextWeapon(); return } }
+                      let mB = CGRect(x: moveJS.position.x - moveJS.radius, y: moveJS.position.y - moveJS.radius, width: moveJS.radius * 2, height: moveJS.radius * 2)
+                      if mB.contains(camLoc) { moveJS.trackingTouch = t; continue }
+                      let aB = CGRect(x: aimJS.position.x - aimJS.radius, y: aimJS.position.y - aimJS.radius, width: aimJS.radius * 2, height: aimJS.radius * 2)
+                      if aB.contains(camLoc) { aimJS.trackingTouch = t; aimTouch = t; isAutoShooting = true; continue }
+                  }
+              }
+
               override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
-                  for touch in touches {
-                      let location = touch.location(in: self)
-                      
-                      if touch == leftTouch {
-                          let dx = location.x - leftJoystick.position.x
-                          let dy = location.y - leftJoystick.position.y
-                          let distance = sqrt(dx*dx + dy*dy)
-                          let angle = atan2(dy, dx)
-                          
-                          let clampedDist = min(distance, joyRadius)
-                          leftKnob.position = CGPoint(x: cos(angle) * clampedDist, y: sin(angle) * clampedDist)
-                          
-                          gameScene?.moveVector = CGVector(dx: leftKnob.position.x / joyRadius, dy: leftKnob.position.y / joyRadius)
-                      }
-                      
-                      if touch == rightTouch {
-                          let dx = location.x - rightJoystick.position.x
-                          let dy = location.y - rightJoystick.position.y
-                          let distance = sqrt(dx*dx + dy*dy)
-                          let angle = atan2(dy, dx)
-                          
-                          let clampedDist = min(distance, joyRadius)
-                          rightKnob.position = CGPoint(x: cos(angle) * clampedDist, y: sin(angle) * clampedDist)
-                          
-                          gameScene?.lookVector = CGVector(dx: rightKnob.position.x / joyRadius, dy: rightKnob.position.y / joyRadius)
-                          gameScene?.shoot() // Auto-fire while aiming
+                  for t in touches {
+                      let loc = t.location(in: camera!)
+                      if t === moveJS.trackingTouch { moveJS.move(to: loc) }
+                      if t === aimJS.trackingTouch {
+                          aimJS.move(to: loc)
+                          let wl = t.location(in: worldNode); let dx = wl.x - player.position.x; let dy = wl.y - player.position.y
+                          player.setFacing(angle: atan2(dy, dx))
                       }
                   }
               }
-              
+
               override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-                  for touch in touches {
-                      if touch == leftTouch {
-                          leftTouch = nil
-                          leftKnob.position = .zero
-                          gameScene?.moveVector = .zero
-                      }
-                      if touch == rightTouch {
-                          rightTouch = nil
-                          rightKnob.position = .zero
-                          gameScene?.lookVector = .zero
+                  for t in touches {
+                      if t === moveJS.trackingTouch { moveJS.reset() }
+                      if t === aimJS.trackingTouch { aimJS.reset(); isAutoShooting = false; aimTouch = nil }
+                  }
+              }
+
+              override func update(_ currentTime: TimeInterval) {
+                  guard !gameOver, player.isAlive else { return }
+                  let dt = lastUpdate == 0 ? 0 : min(currentTime - lastUpdate, 0.05); lastUpdate = currentTime
+                  movePlayer(); updateCamera(); updateEnemies(currentTime: currentTime); updateHUD(); updateWaves(dt: dt)
+                  if isAutoShooting { player.shoot(in: worldNode) }
+              }
+
+              private func movePlayer() {
+                  guard moveJS.isActive else { player.physicsBody?.velocity = .zero; return }
+                  let speed: CGFloat = 200; let v = moveJS.velocity
+                  player.physicsBody?.velocity = CGVector(dx: v.dx * speed, dy: v.dy * speed)
+              }
+
+              private func updateCamera() {
+                  let hx = size.width / 2, hy = size.height / 2
+                  camera?.position = CGPoint(x: max(hx, min(mapW - hx, player.position.x)), y: max(hy, min(mapH - hy, player.position.y)))
+              }
+
+              private func updateEnemies(currentTime: TimeInterval) {
+                  enemies = enemies.filter { $0.parent != nil && $0.isAlive }
+                  for e in enemies {
+                      e.moveToward(target: player.position)
+                      if e.canAttack(at: currentTime) {
+                          let dist = sqrt(pow(player.position.x - e.position.x, 2) + pow(player.position.y - e.position.y, 2))
+                          if dist < e.enemyType.radius + 24 { e.lastAttackTime = currentTime; player.takeDamage(e.enemyType.damage) }
                       }
                   }
               }
-              
-              override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-                  touchesEnded(touches, with: event)
+
+              private func updateHUD() {
+                  hud.update(health: player.health, maxHealth: player.maxHealth, ammo: player.ammo[player.currentWeapon] ?? 0, totalAmmo: player.totalAmmo[player.currentWeapon] ?? 0, weapon: player.currentWeapon, score: player.score, wave: wave, isReloading: player.isReloading)
+                  if !player.isAlive { triggerGameOver(victory: false) }
+              }
+
+              private func updateWaves(dt: TimeInterval) {
+                  if waveActive { if enemies.filter({ $0.isAlive }).isEmpty { waveActive = false; waveTimer = waveDelay; if bossSpawned { triggerGameOver(victory: true) } } }
+                  else { waveTimer -= dt; if waveTimer <= 0 { spawnWave() } }
+              }
+
+              func didBegin(_ contact: SKPhysicsContact) {
+                  let aM = contact.bodyA.categoryBitMask; let bM = contact.bodyB.categoryBitMask
+                  if (aM == PhysicsCategory.bullet && (bM & (PhysicsCategory.enemy | PhysicsCategory.boss)) != 0) || (bM == PhysicsCategory.bullet && (aM & (PhysicsCategory.enemy | PhysicsCategory.boss)) != 0) {
+                      let bullet = (aM == PhysicsCategory.bullet ? contact.bodyA : contact.bodyB).node as? BulletNode
+                      let enemy = ((aM & (PhysicsCategory.enemy | PhysicsCategory.boss)) != 0 ? contact.bodyA : contact.bodyB).node as? EnemyNode
+                      bullet?.removeFromParent(); enemy?.takeDamage(bullet?.damage ?? 0)
+                      if enemy?.health ?? 0 <= 0 { player.score += enemy?.enemyType.scoreValue ?? 0 }
+                  }
+                  if (aM == PhysicsCategory.player && bM == PhysicsCategory.item) || (bM == PhysicsCategory.player && aM == PhysicsCategory.item) {
+                      let item = (aM == PhysicsCategory.item ? contact.bodyA : contact.bodyB).node
+                      player.addAmmo(for: .pistol, amount: 15); player.unlockWeapon(.shotgun); player.unlockWeapon(.rifle); item?.removeFromParent()
+                  }
+              }
+
+              private func triggerGameOver(victory: Bool) {
+                  gameOver = true; let go = GameOverScene(size: size, score: player.score, wave: wave, isVictory: victory)
+                  go.scaleMode = .aspectFill; view?.presentScene(go, transition: .fade(withDuration: 1.4))
               }
           }
           SWIFT_EOF
@@ -452,118 +1489,120 @@ jobs:
       # ── project.yml ────────────────────────────────────────────────────────
       - name: 📄 project.yml
         run: |
-          cat > ShadowVillage3D/project.yml << 'YAML_EOF'
-          name: ShadowVillage3D
+          cat > ShadowVillage/project.yml << 'YAML_EOF'
+          name: ShadowVillage
           options:
-            bundleIdPrefix: com.shadowvillage3d
+            bundleIdPrefix: com.shadowvillage
             createIntermediateGroups: true
             deploymentTarget:
               iOS: "16.0"
           settings:
             base:
               SWIFT_VERSION: "5.9"
-              DEVELOPMENT_TEAM: ""
-              PRODUCT_BUNDLE_IDENTIFIER: com.shadowvillage3d.game
-              TARGETED_DEVICE_FAMILY: "1"
-              IPHONEOS_DEPLOYMENT_TARGET: "16.0"
-              CODE_SIGN_IDENTITY: ""
+              PRODUCT_BUNDLE_IDENTIFIER: com.shadowvillage.game
               CODE_SIGNING_REQUIRED: "NO"
               CODE_SIGNING_ALLOWED: "NO"
-              ENABLE_BITCODE: "NO"
-              DEBUG_INFORMATION_FORMAT: dwarf
           targets:
-            ShadowVillage3D:
+            ShadowVillage:
               type: application
               platform: iOS
               deploymentTarget: "16.0"
-              sources:
-                - path: Sources
-              resources:
-                - path: Resources
+              sources: [Sources]
+              resources: [Resources]
               settings:
                 base:
                   INFOPLIST_FILE: Resources/Info.plist
-                  PRODUCT_NAME: ShadowVillage3D
-                  CURRENT_PROJECT_VERSION: "1"
-                  MARKETING_VERSION: "1.0"
-              frameworks:
-                - SDK: SceneKit.framework
-                - SDK: SpriteKit.framework
-                - SDK: UIKit.framework
           YAML_EOF
 
       # ── Info.plist ─────────────────────────────────────────────────────────
       - name: 📄 Info.plist
         run: |
-          cat > ShadowVillage3D/Resources/Info.plist << 'PLIST_EOF'
+          cat > ShadowVillage/Resources/Info.plist << 'PLIST_EOF'
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0">
           <dict>
-              <key>CFBundleDevelopmentRegion</key><string>en</string>
-              <key>CFBundleDisplayName</key><string>Shadow 3D</string>
-              <key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string>
               <key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
-              <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-              <key>CFBundleName</key><string>ShadowVillage3D</string>
+              <key>CFBundleName</key><string>ShadowVillage</string>
               <key>CFBundlePackageType</key><string>APPL</string>
               <key>CFBundleShortVersionString</key><string>1.0</string>
               <key>CFBundleVersion</key><string>1</string>
               <key>LSRequiresIPhoneOS</key><true/>
-              <key>UISupportedInterfaceOrientations</key>
-              <array>
-                  <string>UIInterfaceOrientationLandscapeLeft</string>
-                  <string>UIInterfaceOrientationLandscapeRight</string>
-              </array>
-              <key>UIRequiresFullScreen</key><true/>
-              <key>UIStatusBarHidden</key><true/>
-              <key>UIViewControllerBasedStatusBarAppearance</key><false/>
+              <key>UILaunchStoryboardName</key><string>LaunchScreen</string>
+              <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationLandscapeLeft</string></array>
           </dict>
           </plist>
           PLIST_EOF
 
+      # ── LaunchScreen ───────────────────────────────────────────────────────
+      - name: 📄 LaunchScreen.storyboard
+        run: |
+          cat > ShadowVillage/Resources/LaunchScreen.storyboard << 'XML_EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="21701" targetRuntime="AppleCocoa Touch" propertyAccessControl="none" useAutolayout="YES" launchScreen="YES" useTraitCollections="YES" useSafeAreas="YES">
+              <dependencies><plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="21678"/></dependencies>
+              <scenes>
+                  <scene sceneID="s01">
+                      <objects>
+                          <viewController id="01J" sceneMemberID="viewController">
+                              <view key="view" contentMode="scaleToFill" id="Ze5">
+                                  <rect key="frame" x="0.0" y="0.0" width="430" height="932"/>
+                                  <color key="backgroundColor" red="0.04" green="0.03" blue="0.02" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+                              </view>
+                          </viewController>
+                          <placeholder placeholderIdentifier="IBFirstResponder" id="iB" sceneMemberID="firstResponder"/>
+                      </objects>
+                  </scene>
+              </scenes>
+          </document>
+          XML_EOF
+
+      # ── AppIcon ────────────────────────────────────────────────────────────
+      - name: 🎨 Generate AppIcon
+        run: |
+          mkdir -p ShadowVillage/Resources/Assets.xcassets/AppIcon.appiconset
+          cat > ShadowVillage/Resources/Assets.xcassets/AppIcon.appiconset/Contents.json << 'JSON_EOF'
+          { "images": [ { "idiom": "universal", "platform": "ios", "size": "1024x1024", "filename": "icon.png", "scale": "1x" } ], "info": { "author": "xcode", "version": 1 } }
+          JSON_EOF
+          python3 - << 'PYEOF'
+          import struct, zlib
+          def make_png(w, h):
+              raw = zlib.compress(b''.join([bytes([0] + [154, 7, 7] * w) for _ in range(h)]), 9)
+              sig = b'\x89PNG\r\n\x1a\n'
+              def chunk(t, d): return struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t+d)&0xffffffff)
+              return sig + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0)) + chunk(b'IDAT', raw) + chunk(b'IEND', b'')
+          with open('ShadowVillage/Resources/Assets.xcassets/AppIcon.appiconset/icon.png','wb') as f: f.write(make_png(1024, 1024))
+          PYEOF
+
       # ── Generate Xcode Project ─────────────────────────────────────────────
       - name: 🔨 XcodeGen
-        working-directory: ShadowVillage3D
-        run: xcodegen generate --spec project.yml --project .
+        working-directory: ShadowVillage
+        run: xcodegen generate
 
       # ── Build ──────────────────────────────────────────────────────────────
       - name: 🏗 Build IPA (unsigned)
         run: |
-          set -o pipefail
           xcodebuild \
-            -project ShadowVillage3D/ShadowVillage3D.xcodeproj \
-            -scheme ShadowVillage3D \
+            -project ShadowVillage/ShadowVillage.xcodeproj \
+            -scheme ShadowVillage \
             -configuration Release \
             -sdk iphoneos \
             -destination "generic/platform=iOS" \
-            CODE_SIGN_IDENTITY="" \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGNING_ALLOWED=NO \
-            DEVELOPMENT_TEAM="" \
-            ENABLE_BITCODE=NO \
-            SWIFT_VERSION=5.9 \
-            OBJROOT="${{ github.workspace }}/build/obj" \
+            CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO \
             SYMROOT="${{ github.workspace }}/build/sym" \
-            clean build 2>&1 | tee build.log | xcpretty
+            clean build | xcpretty
 
       # ── Package IPA ────────────────────────────────────────────────────────
       - name: 📦 Package IPA
         run: |
-          APP=$(find ${{ github.workspace }}/build/sym -name "ShadowVillage3D.app" -type d | head -1)
-          if [ -z "$APP" ]; then
-            echo "❌ .app not found – build failed"
-            exit 1
-          fi
+          APP=$(find ${{ github.workspace }}/build/sym -name "ShadowVillage.app" -type d | head -1)
           mkdir -p Payload
-          cp -r "$APP" Payload/ShadowVillage3D.app
-          rm -rf Payload/ShadowVillage3D.app/_CodeSignature 2>/dev/null || true
-          zip -r ShadowVillage3D.ipa Payload
+          cp -r "$APP" Payload/
+          zip -r ShadowVillage.ipa Payload
 
       # ── Upload ─────────────────────────────────────────────────────────────
       - name: 📤 Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: ShadowVillage3D-iOS
-          path: ShadowVillage3D.ipa
-          retention-days: 30
+          name: ShadowVillage-Game
+          path: ShadowVillage.ipa
