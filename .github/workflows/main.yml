@@ -1,0 +1,569 @@
+name: 🎮 Build Shadow Village 3D – Third Person IPA
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-3d-game:
+    name: 🏗 Build iOS 3D Game
+    runs-on: macos-14
+
+    steps:
+      - name: 📥 Checkout
+        uses: actions/checkout@v4
+
+      - name: 🔧 Select Xcode
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)/Contents/Developer"
+          xcodebuild -version
+
+      - name: 📦 Install Tools
+        run: |
+          brew install xcodegen
+          gem install xcpretty --no-document 2>/dev/null || true
+
+      - name: 📁 Create Directories
+        run: |
+          mkdir -p ShadowVillage3D/Sources/Scenes
+          mkdir -p ShadowVillage3D/Sources/Nodes
+          mkdir -p ShadowVillage3D/Resources
+
+      # ── PhysicsCategory ────────────────────────────────────────────────────
+      - name: 📄 PhysicsCategory.swift
+        run: |
+          cat > ShadowVillage3D/Sources/PhysicsCategory.swift << 'SWIFT_EOF'
+          struct PhysicsCategory {
+              static let none:   Int = 0
+              static let player: Int = 1 << 0
+              static let enemy:  Int = 1 << 1
+              static let bullet: Int = 1 << 2
+              static let wall:   Int = 1 << 3
+              static let floor:  Int = 1 << 4
+          }
+          SWIFT_EOF
+
+      # ── AppDelegate ────────────────────────────────────────────────────────
+      - name: 📄 AppDelegate.swift
+        run: |
+          cat > ShadowVillage3D/Sources/AppDelegate.swift << 'SWIFT_EOF'
+          import UIKit
+
+          @main
+          class AppDelegate: UIResponder, UIApplicationDelegate {
+              var window: UIWindow?
+              func application(
+                  _ application: UIApplication,
+                  didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
+              ) -> Bool {
+                  window = UIWindow(frame: UIScreen.main.bounds)
+                  window?.rootViewController = GameViewController()
+                  window?.makeKeyAndVisible()
+                  return true
+              }
+          }
+          SWIFT_EOF
+
+      # ── GameViewController ─────────────────────────────────────────────────
+      - name: 📄 GameViewController.swift
+        run: |
+          cat > ShadowVillage3D/Sources/GameViewController.swift << 'SWIFT_EOF'
+          import UIKit
+          import SceneKit
+          import SpriteKit
+
+          class GameViewController: UIViewController {
+              var scnView: SCNView!
+              var gameScene: GameScene!
+              var hudOverlay: HUDOverlayScene!
+
+              override func viewDidLoad() {
+                  super.viewDidLoad()
+                  
+                  // Setup 3D View
+                  scnView = SCNView(frame: view.bounds)
+                  scnView.backgroundColor = UIColor(red: 0.05, green: 0.05, blue: 0.08, alpha: 1.0)
+                  scnView.antialiasingMode = .multisampling4X
+                  view.addSubview(scnView)
+
+                  // Initialize 3D Scene
+                  gameScene = GameScene()
+                  scnView.scene = gameScene
+                  scnView.delegate = gameScene
+                  scnView.isPlaying = true
+
+                  // Setup 2D HUD Overlay
+                  hudOverlay = HUDOverlayScene(size: view.bounds.size, gameScene: gameScene)
+                  scnView.overlaySKScene = hudOverlay
+                  scnView.isUserInteractionEnabled = true
+              }
+
+              override var prefersStatusBarHidden: Bool { return true }
+              override var supportedInterfaceOrientations: UIInterfaceOrientationMask { return .landscape }
+          }
+          SWIFT_EOF
+
+      # ── GameScene (SceneKit) ───────────────────────────────────────────────
+      - name: 📄 Scenes/GameScene.swift
+        run: |
+          cat > ShadowVillage3D/Sources/Scenes/GameScene.swift << 'SWIFT_EOF'
+          import SceneKit
+
+          class GameScene: SCNScene, SCNSceneRendererDelegate, SCNPhysicsContactDelegate {
+              var playerNode: SCNNode!
+              var cameraBoom: SCNNode!
+              var cameraNode: SCNNode!
+              
+              var moveVector: CGVector = .zero
+              var lookVector: CGVector = .zero
+              
+              var enemies: [SCNNode] = []
+              var lastShootTime: TimeInterval = 0
+
+              override init() {
+                  super.init()
+                  setupEnvironment()
+                  setupPlayer()
+                  setupEnemies()
+                  physicsWorld.contactDelegate = self
+                  physicsWorld.gravity = SCNVector3(0, -9.8, 0)
+              }
+              required init?(coder: NSCoder) { fatalError() }
+
+              private func setupEnvironment() {
+                  // Floor
+                  let floorGeometry = SCNFloor()
+                  floorGeometry.firstMaterial?.diffuse.contents = UIColor(red: 0.15, green: 0.15, blue: 0.15, alpha: 1.0)
+                  let floorNode = SCNNode(geometry: floorGeometry)
+                  floorNode.physicsBody = SCNPhysicsBody(type: .static, shape: nil)
+                  floorNode.physicsBody?.categoryBitMask = PhysicsCategory.floor
+                  floorNode.physicsBody?.collisionBitMask = PhysicsCategory.player | PhysicsCategory.enemy | PhysicsCategory.bullet
+                  addChildNode(floorNode)
+
+                  // Lighting
+                  let ambientLight = SCNLight()
+                  ambientLight.type = .ambient
+                  ambientLight.intensity = 400
+                  let ambientNode = SCNNode()
+                  ambientNode.light = ambientLight
+                  addChildNode(ambientNode)
+
+                  let dirLight = SCNLight()
+                  dirLight.type = .directional
+                  dirLight.castsShadow = true
+                  dirLight.intensity = 800
+                  let dirNode = SCNNode()
+                  dirNode.light = dirLight
+                  dirNode.eulerAngles = SCNVector3(-Float.pi / 3, Float.pi / 4, 0)
+                  addChildNode(dirNode)
+              }
+
+              private func setupPlayer() {
+                  // Player Body (Capsule)
+                  let capsule = SCNCapsule(capRadius: 0.5, height: 2.0)
+                  capsule.firstMaterial?.diffuse.contents = UIColor(red: 0.2, green: 0.6, blue: 0.2, alpha: 1.0)
+                  playerNode = SCNNode(geometry: capsule)
+                  playerNode.position = SCNVector3(0, 1.0, 0)
+                  
+                  // Physics
+                  let shape = SCNPhysicsShape(geometry: capsule, options: nil)
+                  playerNode.physicsBody = SCNPhysicsBody(type: .dynamic, shape: shape)
+                  playerNode.physicsBody?.isAffectedByGravity = true
+                  playerNode.physicsBody?.allowsResting = false
+                  playerNode.physicsBody?.angularVelocityFactor = SCNVector3(0,0,0) // Keep upright
+                  playerNode.physicsBody?.categoryBitMask = PhysicsCategory.player
+                  playerNode.physicsBody?.collisionBitMask = PhysicsCategory.floor | PhysicsCategory.wall | PhysicsCategory.enemy
+                  addChildNode(playerNode)
+
+                  // Camera Boom (Third Person Setup)
+                  cameraBoom = SCNNode()
+                  playerNode.addChildNode(cameraBoom)
+
+                  cameraNode = SCNNode()
+                  cameraNode.camera = SCNCamera()
+                  // Position camera behind and slightly above the player
+                  cameraNode.position = SCNVector3(1.0, 1.5, 4.5)
+                  
+                  // Point camera slightly downwards to look at the player's back
+                  cameraNode.eulerAngles = SCNVector3(-Float.pi / 16, 0, 0)
+                  cameraBoom.addChildNode(cameraNode)
+              }
+
+              private func setupEnemies() {
+                  for i in 0..<5 {
+                      let box = SCNBox(width: 1.0, height: 2.0, length: 1.0, chamferRadius: 0)
+                      box.firstMaterial?.diffuse.contents = UIColor.red
+                      let enemy = SCNNode(geometry: box)
+                      
+                      let randomX = Float.random(in: -10...10)
+                      let randomZ = Float.random(in: -10...10)
+                      enemy.position = SCNVector3(randomX, 1.0, randomZ)
+                      
+                      enemy.physicsBody = SCNPhysicsBody(type: .dynamic, shape: SCNPhysicsShape(geometry: box, options: nil))
+                      enemy.physicsBody?.angularVelocityFactor = SCNVector3(0,0,0)
+                      enemy.physicsBody?.categoryBitMask = PhysicsCategory.enemy
+                      enemy.physicsBody?.contactTestBitMask = PhysicsCategory.bullet
+                      enemy.name = "enemy"
+                      
+                      addChildNode(enemy)
+                      enemies.append(enemy)
+                  }
+              }
+
+              func shoot() {
+                  let currentTime = Date().timeIntervalSince1970
+                  if currentTime - lastShootTime < 0.2 { return }
+                  lastShootTime = currentTime
+
+                  let bulletGeo = SCNSphere(radius: 0.1)
+                  bulletGeo.firstMaterial?.diffuse.contents = UIColor.yellow
+                  bulletGeo.firstMaterial?.emission.contents = UIColor.yellow
+                  let bullet = SCNNode(geometry: bulletGeo)
+
+                  // Calculate spawn point slightly in front of player
+                  let transform = playerNode.presentation.transform
+                  let forward = SCNVector3(-transform.m31, -transform.m32, -transform.m33)
+                  
+                  bullet.position = SCNVector3(
+                      playerNode.position.x + forward.x * 1.5,
+                      playerNode.position.y + 0.5,
+                      playerNode.position.z + forward.z * 1.5
+                  )
+
+                  bullet.physicsBody = SCNPhysicsBody(type: .dynamic, shape: SCNPhysicsShape(geometry: bulletGeo, options: nil))
+                  bullet.physicsBody?.isAffectedByGravity = false
+                  bullet.physicsBody?.categoryBitMask = PhysicsCategory.bullet
+                  bullet.physicsBody?.contactTestBitMask = PhysicsCategory.enemy | PhysicsCategory.wall
+                  bullet.physicsBody?.collisionBitMask = PhysicsCategory.none
+                  
+                  let speed: Float = 30.0
+                  bullet.physicsBody?.velocity = SCNVector3(forward.x * speed, forward.y * speed, forward.z * speed)
+
+                  addChildNode(bullet)
+                  
+                  bullet.runAction(SCNAction.sequence([
+                      SCNAction.wait(duration: 2.0),
+                      SCNAction.removeFromParentNode()
+                  ]))
+              }
+
+              // Render Loop
+              func renderer(_ renderer: SCNSceneRenderer, updateAtTime time: TimeInterval) {
+                  // Player Movement
+                  let speed: Float = 5.0
+                  if moveVector != .zero {
+                      // Apply movement relative to player's current rotation
+                      let transform = playerNode.presentation.transform
+                      let forward = SCNVector3(-transform.m31, 0, -transform.m33)
+                      let right = SCNVector3(transform.m11, 0, transform.m13)
+                      
+                      let moveX = right.x * Float(moveVector.dx) + forward.x * Float(-moveVector.dy)
+                      let moveZ = right.z * Float(moveVector.dx) + forward.z * Float(-moveVector.dy)
+                      
+                      playerNode.physicsBody?.velocity = SCNVector3(moveX * speed, playerNode.physicsBody!.velocity.y, moveZ * speed)
+                  } else {
+                      playerNode.physicsBody?.velocity = SCNVector3(0, playerNode.physicsBody!.velocity.y, 0)
+                  }
+
+                  // Player Rotation (Yaw)
+                  if lookVector.dx != 0 {
+                      playerNode.eulerAngles.y -= Float(lookVector.dx * 0.05)
+                  }
+                  
+                  // Camera Pitch (Up/Down)
+                  if lookVector.dy != 0 {
+                      let pitch = cameraBoom.eulerAngles.x + Float(lookVector.dy * 0.05)
+                      // Clamp camera pitch
+                      cameraBoom.eulerAngles.x = max(-Float.pi/4, min(Float.pi/6, pitch))
+                  }
+
+                  // Simple Enemy AI (Move towards player)
+                  for enemy in enemies {
+                      let dx = playerNode.position.x - enemy.position.x
+                      let dz = playerNode.position.z - enemy.position.z
+                      let distance = sqrt(dx*dx + dz*dz)
+                      if distance > 2.0 {
+                          let ex = (dx/distance) * 2.0
+                          let ez = (dz/distance) * 2.0
+                          enemy.physicsBody?.velocity = SCNVector3(ex, enemy.physicsBody!.velocity.y, ez)
+                          enemy.eulerAngles.y = atan2(ex, ez)
+                      } else {
+                          enemy.physicsBody?.velocity = SCNVector3(0, enemy.physicsBody!.velocity.y, 0)
+                      }
+                  }
+              }
+
+              func physicsWorld(_ world: SCNPhysicsWorld, didBegin contact: SCNPhysicsContact) {
+                  let nodeA = contact.nodeA
+                  let nodeB = contact.nodeB
+
+                  if nodeA.physicsBody?.categoryBitMask == PhysicsCategory.bullet && nodeB.physicsBody?.categoryBitMask == PhysicsCategory.enemy {
+                      handleHit(bullet: nodeA, enemy: nodeB)
+                  } else if nodeB.physicsBody?.categoryBitMask == PhysicsCategory.bullet && nodeA.physicsBody?.categoryBitMask == PhysicsCategory.enemy {
+                      handleHit(bullet: nodeB, enemy: nodeA)
+                  }
+              }
+
+              private func handleHit(bullet: SCNNode, enemy: SCNNode) {
+                  bullet.removeFromParentNode()
+                  // Flash red to indicate hit
+                  let originalMaterial = enemy.geometry?.firstMaterial?.diffuse.contents
+                  enemy.geometry?.firstMaterial?.diffuse.contents = UIColor.white
+                  
+                  enemy.runAction(SCNAction.sequence([
+                      SCNAction.wait(duration: 0.1),
+                      SCNAction.run { _ in enemy.geometry?.firstMaterial?.diffuse.contents = originalMaterial },
+                      SCNAction.scale(by: 0.1, duration: 0.2),
+                      SCNAction.removeFromParentNode()
+                  ]))
+                  
+                  if let index = enemies.firstIndex(of: enemy) {
+                      enemies.remove(at: index)
+                  }
+              }
+          }
+          SWIFT_EOF
+
+      # ── HUDOverlayScene (SpriteKit Overlay) ────────────────────────────────
+      - name: 📄 Scenes/HUDOverlayScene.swift
+        run: |
+          cat > ShadowVillage3D/Sources/Scenes/HUDOverlayScene.swift << 'SWIFT_EOF'
+          import SpriteKit
+
+          class HUDOverlayScene: SKScene {
+              weak var gameScene: GameScene?
+              
+              var leftJoystick: SKShapeNode!
+              var leftKnob: SKShapeNode!
+              var rightJoystick: SKShapeNode!
+              var rightKnob: SKShapeNode!
+              var crosshair: SKShapeNode!
+              
+              let joyRadius: CGFloat = 60.0
+              var leftTouch: UITouch?
+              var rightTouch: UITouch?
+
+              init(size: CGSize, gameScene: GameScene) {
+                  self.gameScene = gameScene
+                  super.init(size: size)
+                  self.scaleMode = .resizeFill
+                  self.backgroundColor = .clear
+                  setupUI()
+              }
+              required init?(coder aDecoder: NSCoder) { fatalError() }
+
+              private func setupUI() {
+                  // Left Joystick (Movement)
+                  leftJoystick = SKShapeNode(circleOfRadius: joyRadius)
+                  leftJoystick.fillColor = UIColor(white: 1.0, alpha: 0.1)
+                  leftJoystick.strokeColor = UIColor(white: 1.0, alpha: 0.3)
+                  leftJoystick.position = CGPoint(x: joyRadius + 40, y: joyRadius + 40)
+                  addChild(leftJoystick)
+                  
+                  leftKnob = SKShapeNode(circleOfRadius: joyRadius * 0.4)
+                  leftKnob.fillColor = UIColor(white: 1.0, alpha: 0.4)
+                  leftKnob.strokeColor = .clear
+                  leftJoystick.addChild(leftKnob)
+
+                  // Right Joystick (Look/Aim)
+                  rightJoystick = SKShapeNode(circleOfRadius: joyRadius)
+                  rightJoystick.fillColor = UIColor(white: 1.0, alpha: 0.1)
+                  rightJoystick.strokeColor = UIColor(white: 1.0, alpha: 0.3)
+                  rightJoystick.position = CGPoint(x: size.width - joyRadius - 40, y: joyRadius + 40)
+                  addChild(rightJoystick)
+                  
+                  rightKnob = SKShapeNode(circleOfRadius: joyRadius * 0.4)
+                  rightKnob.fillColor = UIColor(white: 1.0, alpha: 0.4)
+                  rightKnob.strokeColor = .clear
+                  rightJoystick.addChild(rightKnob)
+                  
+                  // Crosshair in center of screen
+                  crosshair = SKShapeNode(circleOfRadius: 4)
+                  crosshair.fillColor = .white
+                  crosshair.strokeColor = .clear
+                  crosshair.position = CGPoint(x: size.width / 2, y: size.height / 2)
+                  addChild(crosshair)
+              }
+              
+              override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+                  for touch in touches {
+                      let location = touch.location(in: self)
+                      if location.x < size.width / 2 && leftTouch == nil {
+                          leftTouch = touch
+                      } else if location.x >= size.width / 2 && rightTouch == nil {
+                          rightTouch = touch
+                      }
+                  }
+              }
+              
+              override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+                  for touch in touches {
+                      let location = touch.location(in: self)
+                      
+                      if touch == leftTouch {
+                          let dx = location.x - leftJoystick.position.x
+                          let dy = location.y - leftJoystick.position.y
+                          let distance = sqrt(dx*dx + dy*dy)
+                          let angle = atan2(dy, dx)
+                          
+                          let clampedDist = min(distance, joyRadius)
+                          leftKnob.position = CGPoint(x: cos(angle) * clampedDist, y: sin(angle) * clampedDist)
+                          
+                          gameScene?.moveVector = CGVector(dx: leftKnob.position.x / joyRadius, dy: leftKnob.position.y / joyRadius)
+                      }
+                      
+                      if touch == rightTouch {
+                          let dx = location.x - rightJoystick.position.x
+                          let dy = location.y - rightJoystick.position.y
+                          let distance = sqrt(dx*dx + dy*dy)
+                          let angle = atan2(dy, dx)
+                          
+                          let clampedDist = min(distance, joyRadius)
+                          rightKnob.position = CGPoint(x: cos(angle) * clampedDist, y: sin(angle) * clampedDist)
+                          
+                          gameScene?.lookVector = CGVector(dx: rightKnob.position.x / joyRadius, dy: rightKnob.position.y / joyRadius)
+                          gameScene?.shoot() // Auto-fire while aiming
+                      }
+                  }
+              }
+              
+              override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+                  for touch in touches {
+                      if touch == leftTouch {
+                          leftTouch = nil
+                          leftKnob.position = .zero
+                          gameScene?.moveVector = .zero
+                      }
+                      if touch == rightTouch {
+                          rightTouch = nil
+                          rightKnob.position = .zero
+                          gameScene?.lookVector = .zero
+                      }
+                  }
+              }
+              
+              override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+                  touchesEnded(touches, with: event)
+              }
+          }
+          SWIFT_EOF
+
+      # ── project.yml ────────────────────────────────────────────────────────
+      - name: 📄 project.yml
+        run: |
+          cat > ShadowVillage3D/project.yml << 'YAML_EOF'
+          name: ShadowVillage3D
+          options:
+            bundleIdPrefix: com.shadowvillage3d
+            createIntermediateGroups: true
+            deploymentTarget:
+              iOS: "16.0"
+          settings:
+            base:
+              SWIFT_VERSION: "5.9"
+              DEVELOPMENT_TEAM: ""
+              PRODUCT_BUNDLE_IDENTIFIER: com.shadowvillage3d.game
+              TARGETED_DEVICE_FAMILY: "1"
+              IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+              CODE_SIGN_IDENTITY: ""
+              CODE_SIGNING_REQUIRED: "NO"
+              CODE_SIGNING_ALLOWED: "NO"
+              ENABLE_BITCODE: "NO"
+              DEBUG_INFORMATION_FORMAT: dwarf
+          targets:
+            ShadowVillage3D:
+              type: application
+              platform: iOS
+              deploymentTarget: "16.0"
+              sources:
+                - path: Sources
+              resources:
+                - path: Resources
+              settings:
+                base:
+                  INFOPLIST_FILE: Resources/Info.plist
+                  PRODUCT_NAME: ShadowVillage3D
+                  CURRENT_PROJECT_VERSION: "1"
+                  MARKETING_VERSION: "1.0"
+              frameworks:
+                - SDK: SceneKit.framework
+                - SDK: SpriteKit.framework
+                - SDK: UIKit.framework
+          YAML_EOF
+
+      # ── Info.plist ─────────────────────────────────────────────────────────
+      - name: 📄 Info.plist
+        run: |
+          cat > ShadowVillage3D/Resources/Info.plist << 'PLIST_EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+              <key>CFBundleDevelopmentRegion</key><string>en</string>
+              <key>CFBundleDisplayName</key><string>Shadow 3D</string>
+              <key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string>
+              <key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+              <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+              <key>CFBundleName</key><string>ShadowVillage3D</string>
+              <key>CFBundlePackageType</key><string>APPL</string>
+              <key>CFBundleShortVersionString</key><string>1.0</string>
+              <key>CFBundleVersion</key><string>1</string>
+              <key>LSRequiresIPhoneOS</key><true/>
+              <key>UISupportedInterfaceOrientations</key>
+              <array>
+                  <string>UIInterfaceOrientationLandscapeLeft</string>
+                  <string>UIInterfaceOrientationLandscapeRight</string>
+              </array>
+              <key>UIRequiresFullScreen</key><true/>
+              <key>UIStatusBarHidden</key><true/>
+              <key>UIViewControllerBasedStatusBarAppearance</key><false/>
+          </dict>
+          </plist>
+          PLIST_EOF
+
+      # ── Generate Xcode Project ─────────────────────────────────────────────
+      - name: 🔨 XcodeGen
+        working-directory: ShadowVillage3D
+        run: xcodegen generate --spec project.yml --project .
+
+      # ── Build ──────────────────────────────────────────────────────────────
+      - name: 🏗 Build IPA (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project ShadowVillage3D/ShadowVillage3D.xcodeproj \
+            -scheme ShadowVillage3D \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            DEVELOPMENT_TEAM="" \
+            ENABLE_BITCODE=NO \
+            SWIFT_VERSION=5.9 \
+            OBJROOT="${{ github.workspace }}/build/obj" \
+            SYMROOT="${{ github.workspace }}/build/sym" \
+            clean build 2>&1 | tee build.log | xcpretty
+
+      # ── Package IPA ────────────────────────────────────────────────────────
+      - name: 📦 Package IPA
+        run: |
+          APP=$(find ${{ github.workspace }}/build/sym -name "ShadowVillage3D.app" -type d | head -1)
+          if [ -z "$APP" ]; then
+            echo "❌ .app not found – build failed"
+            exit 1
+          fi
+          mkdir -p Payload
+          cp -r "$APP" Payload/ShadowVillage3D.app
+          rm -rf Payload/ShadowVillage3D.app/_CodeSignature 2>/dev/null || true
+          zip -r ShadowVillage3D.ipa Payload
+
+      # ── Upload ─────────────────────────────────────────────────────────────
+      - name: 📤 Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShadowVillage3D-iOS
+          path: ShadowVillage3D.ipa
+          retention-days: 30
